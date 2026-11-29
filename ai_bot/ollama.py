@@ -24,6 +24,9 @@ class Ollama:
         self.timeout = settings.get('timeout_seconds', 120)
         if type(self.timeout) not in (int, float) or not 1 <= self.timeout <= 600:
             raise ValueError('timeout_seconds must be between 1 and 600')
+        self.num_ctx = settings.get('num_ctx', 16384)
+        if type(self.num_ctx) is not int or not 2048 <= self.num_ctx <= 131072:
+            raise ValueError('num_ctx must be an integer between 2048 and 131072')
         self.opener = build_opener(NoRedirect())
 
     def orders(self, position):
@@ -34,7 +37,7 @@ class Ollama:
             'model': self.model, 'stream': False, 'format': schema,
             # Only final orders are consumed; keep thinking from using the output budget.
             'think': False,
-            'options': {'temperature': 0, 'num_predict': 1024},
+            'options': {'temperature': 0, 'num_predict': 1024, 'num_ctx': self.num_ctx},
             'messages': [
                 {'role': 'system', 'content': (
                     'You play Classic no-press Diplomacy. Choose a coherent set of orders '
@@ -57,7 +60,7 @@ class Ollama:
                     'observations do not prove why a move failed or succeeded. '
                     'Choose exactly one order for each unit from its legal_orders list. Do not invent '
                     'units, orders or provinces. No negotiation or player messages.')},
-                {'role': 'user', 'content': json.dumps(position)}]}
+                {'role': 'user', 'content': json.dumps(position, separators=(',', ':'))}]}
         request = Request(self.url + '/api/chat', data=json.dumps(payload).encode(),
                           headers={'Content-Type': 'application/json'})
         try:
@@ -73,8 +76,13 @@ class Ollama:
                 raise ModelError('Ollama response has an unexpected shape')
             return answer['orders']
         except HTTPError as error:
-            raise ModelError(f'Ollama HTTP {error.code}') from None
+            try:
+                detail = error.read(300).decode('utf-8', 'replace').strip()
+            except Exception:
+                detail = ''
+            raise ModelError(f'Ollama HTTP {error.code}' + (f': {detail}' if detail else '')) from None
         except (URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             if isinstance(error, ModelError):
                 raise
-            raise ModelError('Ollama request or JSON response failed') from None
+            reason = getattr(error, 'reason', error)
+            raise ModelError(f'Ollama request or JSON response failed: {type(reason).__name__}') from None

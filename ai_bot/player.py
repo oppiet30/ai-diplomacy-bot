@@ -16,14 +16,16 @@ def legal_choices(game, power):
 
 def validate_orders(orders, choices):
     if not isinstance(orders, list) or len(orders) != len(choices):
-        raise ModelError('Model must supply exactly one order per unit')
+        count = len(orders) if isinstance(orders, list) else type(orders).__name__
+        raise ModelError(f'Model returned {count} orders for {len(choices)} units')
     used = set()
     for order in orders:
         if not isinstance(order, str) or len(order) > 160:
-            raise ModelError('Invalid order value')
+            raise ModelError(f'Invalid order value {str(order)[:60]!r}')
         units = [unit for unit, legal in choices.items() if order in legal]
         if len(units) != 1 or units[0] in used:
-            raise ModelError('Illegal, foreign or duplicate unit order')
+            reason = 'duplicate unit' if len(units) == 1 else 'not legal for any own unit'
+            raise ModelError(f'Illegal order {order[:60]!r} ({reason})')
         used.add(units[0])
     return orders
 
@@ -43,6 +45,15 @@ class Player:
             except OSError:
                 self.log(f'{power}: orders submitted, but previous-turn feedback could not be saved')
 
+    @staticmethod
+    def adjacency(game, choices):
+        # Only the map around our own units; the full map overflows small contexts.
+        near = {unit.split()[1] for unit in choices}
+        for location in list(near):
+            near.update(game.map.loc_abut.get(location, []))
+        return {location: sorted(game.map.loc_abut[location])
+                for location in sorted(near) if location in game.map.loc_abut}
+
     def __call__(self, game, power):
         # Use the tested phase adapter for retreats/builds in this first version.
         if game.phase_type != 'M':
@@ -58,8 +69,7 @@ class Player:
                               'centers': list(state.centers)}
                        for name, state in game.powers.items()},
             'supply_centers': sorted(game.map.scs),
-            'adjacency': {location: sorted(neighbors)
-                          for location, neighbors in game.map.loc_abut.items()},
+            'adjacency': self.adjacency(game, choices),
             'baseline_orders': baseline,
             'baseline_coordination_issues': coordination_issues(baseline),
             'previous_turn': (self.feedback.previous(self.feedback_key, game, power)
@@ -74,5 +84,5 @@ class Player:
         except ModelError as error:
             if not self.fallback:
                 raise ModelError('Model failed validation; no orders submitted') from None
-            self.log(f'{power} {position["phase"]}: model unavailable/invalid; using DumbBot')
+            self.log(f'{power} {position["phase"]}: model unavailable/invalid ({error}); using DumbBot')
             return baseline

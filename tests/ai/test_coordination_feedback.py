@@ -22,6 +22,8 @@ class CoordinationTests(unittest.TestCase):
             ['F ENG C A LON - BEL', 'A LON H'],
             ['F ENG C A LON - BEL', 'A LON - WAL'],
             ['F ENG C A LON - BEL', 'A LON - BEL'],
+            ['A LON - BEL VIA'],  # No own convoy order; the server rejects it.
+            ['A GAS - BRE VIA', 'F ENG C A BEL - BRE'],  # Foreign army convoy.
         ]
         for orders in cases:
             with self.subTest(orders=orders):
@@ -33,7 +35,7 @@ class CoordinationTests(unittest.TestCase):
             ['A PAR S A BUR', 'A BUR S A MUN'],
             ['A PAR - BUR', 'A BUR - MUN', 'A MUN - TYR'],
             ['F ENG C A LON - BEL', 'A LON - BEL VIA'],
-            ['A LON - BEL VIA', 'A BEL - LON VIA'],
+            ['F ENG C A LON - BEL', 'F NTH C A BEL - LON', 'A LON - BEL VIA', 'A BEL - LON VIA'],
             ['F MAO S F WES - SPA', 'F WES - SPA/SC'],
             ['A PAR S A BUR - MUN'],  # Foreign support cannot be matched locally.
         ]

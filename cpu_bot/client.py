@@ -90,6 +90,20 @@ def orders_match(expected, saved):
     return actual == wanted
 
 
+def order_diff(expected, saved):
+    """Describe order rows that differ, for diagnosing rejected orders (public game data only)."""
+    def row(r):
+        return (f"{r.get('type')} {r.get('terrID')}>{r.get('toTerrID')}"
+                f" from {r.get('fromTerrID')} via {r.get('viaConvoy')}")
+    if not isinstance(saved, list):
+        return ' (server returned no order list)'
+    want = [row(r) for r in expected]
+    have = [row(r) for r in saved if isinstance(r, dict)]
+    missing = [r for r in want if r not in have]
+    extra = [r for r in have if r not in want]
+    return f" | sent-not-saved: {missing[:6]} | saved-not-sent: {extra[:6]}"
+
+
 def run(config, submit=False, log=print, client_class=Client, order_selector=None):
     if order_selector is None:
         order_selector = choose_orders
@@ -131,7 +145,8 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
                     payload['ready'] = 'No'
                     received = client.request(client.url + '?route=game/orders', True, payload)
                     if not isinstance(received, list) or not orders_match(payload['orders'], received):
-                        raise ValueError('Server did not save the requested orders; left unready')
+                        raise ValueError('Server did not save the requested orders; left unready'
+                                          + order_diff(payload['orders'], received))
                     payload['ready'] = 'Yes'
                     client.request(client.url + '?route=game/orders', True, payload)
                     saved = client.context(game_id)
