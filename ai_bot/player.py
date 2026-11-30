@@ -1,7 +1,7 @@
 """Model choices must pass independent legality and completeness checks."""
 from cpu_bot.strategy import choose_orders
 from .ollama import ModelError
-from .coordination import coordination_issues, validate_coordination
+from .coordination import coordination_issues, repair_coordination, validate_coordination
 
 
 def legal_choices(game, power):
@@ -76,7 +76,13 @@ class Player:
                               if self.feedback and self.feedback_key else None),
             'legal_orders': choices}
         try:
-            result = validate_coordination(validate_orders(self.model.orders(position), choices))
+            result = validate_orders(self.model.orders(position), choices)
+            if coordination_issues(result):
+                repaired = repair_coordination(result, choices)
+                if not coordination_issues(repaired):
+                    self.log(f'{power}: repaired mismatched own-unit supports {result} -> {repaired}')
+                    result = validate_orders(repaired, choices)
+            result = validate_coordination(result)
             self.log(f'{power} {position["phase"]}: validated Ollama orders')
             if all(order.endswith(' H') for order in result):
                 self.log(f'{power}: all units holding; review strategic progress')

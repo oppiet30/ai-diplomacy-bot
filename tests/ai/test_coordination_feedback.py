@@ -5,13 +5,21 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from diplomacy import Game
-from ai_bot.coordination import coordination_issues
+from ai_bot.coordination import coordination_issues, repair_coordination
 from ai_bot.feedback import Feedback
 from ai_bot.ollama import ModelError
 from ai_bot.player import Player
 
 
 class CoordinationTests(unittest.TestCase):
+    def test_repair_mismatched_support(self):
+        choices = {'A GAL': ['A GAL H', 'A GAL S A BUD - RUM'], 'A GAS': ['A GAS H']}
+        fixed = repair_coordination(['A GAL S A BUD', 'A BUD - RUM', 'A VIE - BUD'], choices)
+        self.assertEqual(fixed[0], 'A GAL S A BUD - RUM')
+        self.assertFalse(coordination_issues(fixed))
+        fixed = repair_coordination(['A GAS S A PIC - BRE', 'A PIC - BEL'], choices)
+        self.assertEqual(fixed[0], 'A GAS H')
+
     def test_conflicts(self):
         cases = [
             ['A PAR - BUR', 'A MAR - BUR'],
