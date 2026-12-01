@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from urllib.error import URLError, HTTPError
 from diplomacy import Game
 from ai_bot.ollama import Ollama, ModelError
-from ai_bot.player import Player, legal_choices, validate_orders
+from ai_bot.player import Player, empty_center_threats, legal_choices, validate_orders
 
 
 class PlayerTests(unittest.TestCase):
@@ -32,7 +32,8 @@ class PlayerTests(unittest.TestCase):
         position = model.orders.call_args.args[0]
         self.assertEqual(set(position), {'power', 'phase', 'powers', 'legal_orders',
                                        'supply_centers', 'adjacency', 'baseline_orders',
-                                       'baseline_coordination_issues', 'previous_turn'})
+                                       'baseline_coordination_issues', 'empty_center_threats',
+                                       'previous_turn'})
         self.assertEqual(position['legal_orders'], self.choices)
         # Neutral centers were absent from the original prompt's owned-center lists.
         owned = {center for state in position['powers'].values() for center in state['centers']}
@@ -40,6 +41,16 @@ class PlayerTests(unittest.TestCase):
         self.assertIn('BEL', position['supply_centers'])
         self.assertIn('BEL', position['adjacency']['PIC'])
         validate_orders(position['baseline_orders'], self.choices)
+
+    def test_empty_center_threats(self):
+        # Opening position: every French center is occupied or unreachable.
+        self.assertEqual(empty_center_threats(self.game, 'FRANCE'), [])
+        # Empty PAR with a German army next to it in BUR is flagged.
+        self.game.set_state({'name': 'S1902M',
+                             'units': {'FRANCE': ['A BRE'], 'GERMANY': ['A BUR', 'F HOL']},
+                             'centers': {'FRANCE': ['PAR', 'BRE'], 'GERMANY': ['MUN']}})
+        threats = empty_center_threats(self.game, 'FRANCE')
+        self.assertEqual(threats, [{'center': 'PAR', 'enemy_units_that_can_enter': ['A BUR']}])
 
     def test_model_can_improve_on_baseline_or_hold_for_defense(self):
         model = Mock()
