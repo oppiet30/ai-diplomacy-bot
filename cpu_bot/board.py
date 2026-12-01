@@ -42,8 +42,10 @@ class Board:
             tid = row['terrID']
             power = self.countries[row['countryID']]
             unit = ('A' if row['type'] == 'Army' else 'F') + ' ' + self.locations[tid]
-            units[power].append(('*' if row['retreating'] else '') + unit)
-            if row['retreating']:
+            # The server still counts an unretreated unit in Builds, so disbands must too.
+            retreating = row['retreating'] and phase != 'A'
+            units[power].append(('*' if retreating else '') + unit)
+            if retreating:
                 parent = self.ids[self.locations[tid][:3]]
                 origin = status[parent]['occupiedFromTerrID']
                 excluded = self.locations[origin][:3] if origin else None

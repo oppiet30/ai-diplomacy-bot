@@ -47,6 +47,7 @@ Copy `config.example.json` to `~/.config/ai-diplomacy-bot.json`, restrict its pe
 to 600, and edit it locally. Keep credentials outside the repository and web root.
 Use the exact model tag shown by `ollama list`; no model is downloaded automatically.
 For remote Ollama, set `ollama.url` to the OptiPlex's reachable LAN address on port 11434.
+Optional `ollama.num_ctx` (default 16384) sets the context window; raise it if Ollama reports the prompt is too long, and raise `timeout_seconds` if requests time out.
 Allow only trusted LAN clients to reach Ollama; do not expose its unauthenticated API
 to the internet. HTTP on a trusted LAN is supported but does not encrypt API credentials
 sent to webDiplomacy; use HTTPS when it is configured.

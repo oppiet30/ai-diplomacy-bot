@@ -20,8 +20,15 @@ def coordination_issues(orders):
             if (occupant and occupant[2] == '-' and occupant[3][:3] == words[1][:3]
                     and 'VIA' not in words and 'VIA' not in occupant):
                 issues.append(f'{unit}: direct swap with an own unit')
+            if 'VIA' in words and not any(
+                    other[2] == 'C' and len(other) == 7 and other[3] == words[0]
+                    and other[4][:3] == words[1][:3] and other[6][:3] == destination
+                    for other in own.values()):
+                issues.append(f'{unit}: VIA move has no matching own convoy order')
         elif action in ('S', 'C'):
             target = by_province.get(words[4][:3])
+            if action == 'C' and not target:
+                issues.append(f'{unit}: convoys a unit that is not ours')
             if target and target[0] == words[3]:
                 if len(words) == 5:
                     matches = target[2] != '-'
@@ -35,6 +42,38 @@ def coordination_issues(orders):
 
 
 def validate_coordination(orders):
-    if coordination_issues(orders):
-        raise ModelError('Model orders contain conflicting own-unit plans')
+    issues = coordination_issues(orders)
+    if issues:
+        raise ModelError('Model orders contain conflicting own-unit plans: ' + '; '.join(issues)[:300] + ' | model orders: ' + ', '.join(orders)[:400])
+    return orders
+
+
+def repair_coordination(orders, choices):
+    """Rewrite supports/convoys that disagree with our own target's order.
+
+    A support is rewritten to match what the target really does when that is
+    legal, otherwise the unit holds. The result is only a candidate; callers
+    must re-validate it.
+    """
+    orders = list(orders)
+    for _ in range(len(orders)):
+        bad = {issue.split(':')[0] for issue in coordination_issues(orders)
+               if 'does not match the own target order' in issue}
+        if not bad:
+            break
+        own = {' '.join(o.split()[:2]): o.split() for o in orders}
+        by_province = {unit.split()[1][:3]: words for unit, words in own.items()}
+        for index, order in enumerate(orders):
+            words = order.split()
+            unit = ' '.join(words[:2])
+            if unit not in bad:
+                continue
+            target = by_province[words[4][:3]]
+            wanted = None
+            if words[2] == 'S':
+                wanted = f'{unit} S {target[0]} {target[1]}'
+                if target[2] == '-':
+                    wanted += f' - {target[3]}'
+            hold = f'{unit} H'
+            orders[index] = wanted if wanted in choices.get(unit, []) else hold
     return orders

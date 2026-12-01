@@ -74,7 +74,7 @@ class PlayerTests(unittest.TestCase):
         with patch('ai_bot.player.choose_orders', return_value=self.holds):
             result = Player(model, log=messages.append)(self.game, 'FRANCE')
         self.assertEqual(result, self.holds)
-        self.assertTrue(any('Model must supply exactly one order per unit' in line
+        self.assertTrue(any('Model returned 1 orders for' in line
                             and 'using validated DumbBot fallback' in line
                             for line in messages))
 
@@ -85,7 +85,7 @@ class PlayerTests(unittest.TestCase):
         with patch('ai_bot.player.choose_orders', return_value=self.holds):
             with self.assertRaisesRegex(ModelError, 'no orders submitted'):
                 Player(model, fallback=False, log=messages.append)(self.game, 'FRANCE')
-        self.assertTrue(any('Model must supply exactly one order per unit' in line
+        self.assertTrue(any('Model returned 1 orders for' in line
                             and 'fallback disabled' in line
                             for line in messages))
 

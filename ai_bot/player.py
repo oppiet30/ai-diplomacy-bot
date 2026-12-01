@@ -1,7 +1,7 @@
 """Model choices must pass independent legality and completeness checks."""
 from cpu_bot.strategy import choose_orders
 from .ollama import ModelError
-from .coordination import coordination_issues, validate_coordination
+from .coordination import coordination_issues, repair_coordination, validate_coordination
 
 
 def legal_choices(game, power):
@@ -16,14 +16,16 @@ def legal_choices(game, power):
 
 def validate_orders(orders, choices):
     if not isinstance(orders, list) or len(orders) != len(choices):
-        raise ModelError('Model must supply exactly one order per unit')
+        count = len(orders) if isinstance(orders, list) else type(orders).__name__
+        raise ModelError(f'Model returned {count} orders for {len(choices)} units')
     used = set()
     for order in orders:
         if not isinstance(order, str) or len(order) > 160:
-            raise ModelError('Invalid order value')
+            raise ModelError(f'Invalid order value {str(order)[:60]!r}')
         units = [unit for unit, legal in choices.items() if order in legal]
         if len(units) != 1 or units[0] in used:
-            raise ModelError('Illegal, foreign or duplicate unit order')
+            reason = 'duplicate unit' if len(units) == 1 else 'not legal for any own unit'
+            raise ModelError(f'Illegal order {order[:60]!r} ({reason})')
         used.add(units[0])
     return orders
 
@@ -43,6 +45,15 @@ class Player:
             except OSError:
                 self.log(f'{power}: orders submitted, but previous-turn feedback could not be saved')
 
+    @staticmethod
+    def adjacency(game, choices):
+        # Only the map around our own units; the full map overflows small contexts.
+        near = {unit.split()[1] for unit in choices}
+        for location in list(near):
+            near.update(game.map.loc_abut.get(location, []))
+        return {location: sorted(game.map.loc_abut[location])
+                for location in sorted(near) if location in game.map.loc_abut}
+
     def __call__(self, game, power):
         # Use the tested phase adapter for retreats/builds in this first version.
         if game.phase_type != 'M':
@@ -58,15 +69,20 @@ class Player:
                               'centers': list(state.centers)}
                        for name, state in game.powers.items()},
             'supply_centers': sorted(game.map.scs),
-            'adjacency': {location: sorted(neighbors)
-                          for location, neighbors in game.map.loc_abut.items()},
+            'adjacency': self.adjacency(game, choices),
             'baseline_orders': baseline,
             'baseline_coordination_issues': coordination_issues(baseline),
             'previous_turn': (self.feedback.previous(self.feedback_key, game, power)
                               if self.feedback and self.feedback_key else None),
             'legal_orders': choices}
         try:
-            result = validate_coordination(validate_orders(self.model.orders(position), choices))
+            result = validate_orders(self.model.orders(position), choices)
+            if coordination_issues(result):
+                repaired = repair_coordination(result, choices)
+                if not coordination_issues(repaired):
+                    self.log(f'{power}: repaired mismatched own-unit supports {result} -> {repaired}')
+                    result = validate_orders(repaired, choices)
+            result = validate_coordination(result)
             self.log(f'{power} {position["phase"]}: validated Ollama orders')
             if all(order.endswith(' H') for order in result):
                 self.log(f'{power}: all units holding; review strategic progress')
