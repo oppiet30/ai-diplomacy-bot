@@ -49,15 +49,25 @@ def validate_coordination(orders):
 
 
 def repair_coordination(orders, choices):
-    """Rewrite supports/convoys that disagree with our own target's order.
+    """Repair own-unit plans that cannot work, keeping the rest of the plan.
 
-    A support is rewritten to match what the target really does when that is
-    legal, otherwise the unit holds. The result is only a candidate; callers
-    must re-validate it.
+    Both units of a direct swap hold (a swap with one side holding would be a
+    move into an own unit that is not moving). A support that disagrees with
+    its own target's order is rewritten to match what the target really does
+    when that is legal, otherwise the unit holds. The result is only a
+    candidate; callers must re-validate it.
     """
     orders = list(orders)
-    for _ in range(len(orders)):
-        bad = {issue.split(':')[0] for issue in coordination_issues(orders)
+    for _ in range(len(orders) + 1):
+        issues = coordination_issues(orders)
+        swapped = {issue.split(':')[0] for issue in issues if 'direct swap' in issue}
+        if swapped:
+            for index, order in enumerate(orders):
+                unit = ' '.join(order.split()[:2])
+                if unit in swapped and f'{unit} H' in choices.get(unit, []):
+                    orders[index] = f'{unit} H'
+            continue
+        bad = {issue.split(':')[0] for issue in issues
                if 'does not match the own target order' in issue}
         if not bad:
             break
