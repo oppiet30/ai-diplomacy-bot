@@ -12,6 +12,17 @@ from ai_bot.player import Player
 
 
 class CoordinationTests(unittest.TestCase):
+    def test_repair_direct_swap(self):
+        choices = {'A CON': ['A CON H', 'A CON - ANK'], 'F ANK': ['F ANK H', 'F ANK - CON'],
+                   'A ARM': ['A ARM H', 'A ARM - SMY']}
+        orders = ['A ARM - SMY', 'F ANK - CON', 'A CON - ANK']
+        fixed = repair_coordination(orders, choices)
+        self.assertEqual(fixed, ['A ARM - SMY', 'F ANK H', 'A CON H'])
+        self.assertFalse(coordination_issues(fixed))
+        # Convoy swaps are legitimate and must be left alone.
+        convoy = ['F ENG C A LON - BEL', 'A LON - BEL VIA', 'A BEL - LON VIA', 'F NTH C A BEL - LON']
+        self.assertEqual(repair_coordination(convoy, {}), convoy)
+
     def test_repair_mismatched_support(self):
         choices = {'A GAL': ['A GAL H', 'A GAL S A BUD - RUM'], 'A GAS': ['A GAS H']}
         fixed = repair_coordination(['A GAL S A BUD', 'A BUD - RUM', 'A VIE - BUD'], choices)

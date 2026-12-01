@@ -80,7 +80,7 @@ class Player:
             if coordination_issues(result):
                 repaired = repair_coordination(result, choices)
                 if not coordination_issues(repaired):
-                    self.log(f'{power}: repaired mismatched own-unit supports {result} -> {repaired}')
+                    self.log(f'{power}: repaired conflicting own-unit orders {result} -> {repaired}')
                     result = validate_orders(repaired, choices)
             result = validate_coordination(result)
             self.log(f'{power} {position["phase"]}: validated Ollama orders')
