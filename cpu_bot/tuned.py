@@ -48,5 +48,9 @@ def load_rules(multipliers=None):
 
 def player_from_file(path):
     """A tournament player using multipliers saved as JSON."""
-    rules = load_rules(json.loads(Path(path).read_text(encoding='utf-8')))
+    multipliers = json.loads(Path(path).read_text(encoding='utf-8'))
+    if (not isinstance(multipliers, dict)
+            or any(type(v) not in (int, float) or not 0 < v < 100 for v in multipliers.values())):
+        raise ValueError('weights file must map constant names to multipliers between 0 and 100')
+    rules = load_rules(multipliers)
     return lambda game, power: choose_orders(game, power, rules=rules)

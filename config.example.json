@@ -7,5 +7,6 @@
     "model": "REPLACE_WITH_INSTALLED_MODEL_NAME",
     "timeout_seconds": 120
   },
-  "fallback_to_dumbbot": true
+  "fallback_to_dumbbot": true,
+  "dumbbot_weights": {}
 }

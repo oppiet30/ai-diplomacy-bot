@@ -3,11 +3,13 @@ import hashlib
 import json
 import random
 import re
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 from .board import Board
 from .strategy import choose_orders
+from .tuned import player_from_file
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -60,6 +62,10 @@ def validate_config(config):
     ids = config.get('game_ids')
     if not isinstance(ids, list) or any(type(i) is not int or i < 1 for i in ids):
         raise ValueError('game_ids must contain positive integers')
+    weights = config.get('dumbbot_weights', {})
+    if (not isinstance(weights, dict) or any(label not in keys or not isinstance(path, str) or not path
+                                             for label, path in weights.items())):
+        raise ValueError('dumbbot_weights must map api_keys labels to weight file paths')
     return config
 
 
@@ -109,10 +115,14 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
         order_selector = choose_orders
     validate_config(config)
     errors = 0
+    # Seats named in dumbbot_weights play DumbBot with tuned weights, not the order_selector.
+    tuned = {label: player_from_file(Path(path).expanduser())
+             for label, path in config.get('dumbbot_weights', {}).items()}
     if not config['game_ids']:
         log('No game IDs configured; no orders sent.')
     for label, key in config['api_keys'].items():
         client = client_class(config['api_url'], key)
+        selector = tuned.get(label, order_selector)
         for game_id in config['game_ids']:
             try:
                 context = client.context(game_id)
@@ -127,10 +137,10 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
                 board = Board(context, client.public_file(context['files']['game']), client.public_file(context['files']['variant']))
                 country = context['member']['countryID']
                 power = board.countries[country]
-                if hasattr(order_selector, 'begin_turn'):
-                    order_selector.begin_turn(config['api_url'], game_id, board.game, power)
+                if hasattr(selector, 'begin_turn'):
+                    selector.begin_turn(config['api_url'], game_id, board.game, power)
                 random.seed(int.from_bytes(hashlib.sha256(f'{game_id}:{country}:{game["turn"]}:{game["phase"]}'.encode()).digest(), 'big'))
-                orders = order_selector(board.game, power)
+                orders = selector(board.game, power)
                 # webDiplomacy caps builds at the number of free home centers.
                 # The engine can append WAIVE for additional unavailable builds.
                 if game['phase'] == 'Builds' and isinstance(slots, list):
@@ -155,8 +165,8 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
                         if not {'Ready', 'Completed'}.issubset(status):
                             raise ValueError('Server did not confirm complete, ready orders')
                     log(f'{label} game {game_id}: submitted {orders}')
-                    if hasattr(order_selector, 'submitted'):
-                        order_selector.submitted(board.game, power, orders)
+                    if hasattr(selector, 'submitted'):
+                        selector.submitted(board.game, power, orders)
                 else:
                     log(f'{label} game {game_id}: dry run {json.dumps(payload)}')
             except (ValueError, KeyError, TypeError, OSError) as error:
