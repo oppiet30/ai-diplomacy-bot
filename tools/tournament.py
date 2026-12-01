@@ -1,7 +1,7 @@
 """Play local bot-vs-bot games and score each bot by supply centers.
 
 A *player* is any function ``f(game, power) -> list of order strings``. Name one
-on the command line as ``module:function`` or use a built-in: ``dumbbot``,
+on the command line as ``module:function`` or use ``weights:<file.json>`` for DumbBot with tuned weights, or a built-in: ``dumbbot``,
 ``random`` (a random legal order for every unit) or ``hold``.
 
 The field is every power playing DumbBot except the seats you give the
@@ -57,6 +57,9 @@ BUILTIN = {'dumbbot': dumbbot, 'random': random_legal, 'hold': hold}
 def load_player(name):
     if name in BUILTIN:
         return BUILTIN[name]
+    if name.startswith('weights:'):
+        from cpu_bot.tuned import player_from_file
+        return player_from_file(name[len('weights:'):])
     module, _, function = name.partition(':')
     return getattr(importlib.import_module(module), function)
 
