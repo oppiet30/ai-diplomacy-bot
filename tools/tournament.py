@@ -1,7 +1,8 @@
 """Play local bot-vs-bot games and score each bot by supply centers.
 
 A *player* is any function ``f(game, power) -> list of order strings``. Name one
-on the command line as ``module:function`` or use a built-in: ``dumbbot``,
+on the command line as ``module:function``, ``search[:candidates:rollouts:depth]``
+for lookahead search, or use a built-in: ``dumbbot``,
 ``random`` (a random legal order for every unit) or ``hold``.
 
 The field is every power playing DumbBot except the seats you give the
