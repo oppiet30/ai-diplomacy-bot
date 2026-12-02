@@ -117,10 +117,26 @@ forward in a copy of the game, and submits the best. `{}` uses the defaults:
 "search_seats": {"bot2": {}}
 ```
 
-Optional settings are `candidates` (default 4, at most 20), `rollouts` (2, at
-most 10) and `depth` in movement phases (2, at most 4). A default movement turn
-takes a few seconds on a small CPU, and time grows with all three settings. A
-seat cannot also be in `dumbbot_weights`. In local 8-year games against six
+The settings are all optional:
+
+| Setting | Default (max) | What it does | Raising it |
+| --- | --- | --- | --- |
+| `candidates` | 4 (20) | Number of plans compared: DumbBot's plan plus variants that each change one unit's order. `1` is plain DumbBot. | Tries more alternatives |
+| `rollouts` | 2 (10) | Number of different guesses at the opponents' orders that every plan is tested against. | Makes the choice depend less on one lucky guess |
+| `depth` | 2 (4) | Number of movement turns each plan is played forward, counting the current one. | Looks further ahead, but later turns rest on more guesswork |
+
+For example:
+
+```json
+"search_seats": {"bot2": {"candidates": 8, "rollouts": 3}}
+```
+
+A movement turn takes a few seconds at the defaults on a small CPU, and the
+time grows roughly with `candidates` x `rollouts` x `depth`. Playing strength has
+only been measured at the defaults, so larger values are not known to play
+better. Retreats and builds always use DumbBot.
+
+A seat cannot also be in `dumbbot_weights`. In local 8-year games against six
 DumbBot opponents (102 games) the search seat averaged 5.07 centers against
 3.62 for plain DumbBot; the search assumes opponents play DumbBot, so expect a
 smaller edge against other players.
