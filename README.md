@@ -125,6 +125,33 @@ DumbBot opponents (102 games) the search seat averaged 5.07 centers against
 3.62 for plain DumbBot; the search assumes opponents play DumbBot, so expect a
 smaller edge against other players.
 
+## Local tournaments and tuning
+
+These tools play games on the local `diplomacy` engine. They do not contact
+webDiplomacy and need no API keys. Run them from the repository root.
+
+Score one challenger seat against six DumbBot seats; the challenger rotates
+through all seven powers:
+
+```bash
+.venv/bin/python -m tools.tournament --challenger search --games 42 --years 8 --jobs 4
+```
+
+A challenger is `dumbbot`, `random`, `hold`, `search[:candidates:rollouts:depth]`,
+`weights:<file.json>` or your own `module:function` taking `(game, power)` and
+returning order strings. Scores are noisy: compare against `dumbbot` using the
+same `--seed`, and distrust small gaps from a few dozen games.
+
+Tune DumbBot's weights by random hill climbing (rerunning with the same `--out`
+resumes):
+
+```bash
+.venv/bin/python -m tools.tune --out ~/ai-diplomacy-bot-tuning --generations 20 --jobs 4
+```
+
+Confirm any result on a fresh `--seed` before using it. Two tuning runs (20 and
+30 generations) found no measurable improvement over the standard weights.
+
 ## Tests and GitHub runners
 
 ```bash
