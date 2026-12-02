@@ -2,7 +2,6 @@
 import unittest
 from unittest.mock import Mock
 from ai_bot.player import Player, legal_choices, validate_orders
-from ai_bot.ollama import ModelError
 from compare_engines import prepare
 from scenarios import CASES
 
@@ -22,10 +21,13 @@ class ScenarioTests(unittest.TestCase):
         game = prepare(orders)
         model = Mock()
         model.orders.return_value = orders['ENGLAND']
-        # The game still permits a self-bounce; the model's planning policy avoids it.
+        # The game still permits a self-bounce; the model's planning policy avoids it
+        # by holding the second mover.
         validate_orders(orders['ENGLAND'], legal_choices(game, 'ENGLAND'))
-        with self.assertRaises(ModelError):
-            Player(model, fallback=False, log=lambda _: None)(game, 'ENGLAND')
+        planned = Player(model, fallback=False, log=lambda _: None)(game, 'ENGLAND')
+        moves = [order.split()[3][:3] for order in planned if order.split()[2] == '-']
+        self.assertEqual(moves, ['KIE'])
+        self.assertEqual(sum(order.endswith(' H') for order in planned), 1)
         game.set_orders('ENGLAND', orders['ENGLAND'])
         game.process()
         self.assertEqual(set(game.get_units('ENGLAND')), {'F HEL', 'F DEN'})

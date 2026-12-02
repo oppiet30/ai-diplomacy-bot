@@ -23,6 +23,17 @@ class CoordinationTests(unittest.TestCase):
         convoy = ['F ENG C A LON - BEL', 'A LON - BEL VIA', 'A BEL - LON VIA', 'F NTH C A BEL - LON']
         self.assertEqual(repair_coordination(convoy, {}), convoy)
 
+    def test_repair_competing_and_blocked_moves(self):
+        choices = {'A SYR': ['A SYR H', 'A SYR - SMY'], 'F CON': ['F CON H', 'F CON - SMY'],
+                   'A SMY': ['A SMY H', 'A SMY - CON'], 'A BUL': ['A BUL H', 'A BUL - RUM']}
+        orders = ['A SYR - SMY', 'F CON - SMY', 'A BUL - RUM', 'A SMY - CON']
+        fixed = repair_coordination(orders, choices)
+        self.assertEqual(fixed, ['A SYR H', 'F CON H', 'A BUL - RUM', 'A SMY H'])
+        self.assertFalse(coordination_issues(fixed))
+        choices = {'A MOS': ['A MOS H', 'A MOS - STP'], 'F FIN': ['F FIN H', 'F FIN - STP/SC']}
+        fixed = repair_coordination(['A MOS - STP', 'F FIN - STP/SC'], choices)
+        self.assertEqual(fixed, ['A MOS - STP', 'F FIN H'])
+
     def test_repair_mismatched_support(self):
         choices = {'A GAL': ['A GAL H', 'A GAL S A BUD - RUM'], 'A GAS': ['A GAS H']}
         fixed = repair_coordination(['A GAL S A BUD', 'A BUD - RUM', 'A VIE - BUD'], choices)
@@ -63,11 +74,19 @@ class CoordinationTests(unittest.TestCase):
                 self.assertFalse(coordination_issues(orders))
         self.assertTrue(coordination_issues(['F MAO - SPA/NC', 'F WES - SPA/SC']))
 
+    def test_competing_moves_are_repaired_not_replaced(self):
+        model = Mock()
+        model.orders.return_value = ['A PAR - BUR', 'A MAR - BUR', 'F BRE H']
+        holds = ['A PAR H', 'A MAR H', 'F BRE H']
+        with patch('ai_bot.player.choose_orders', return_value=holds):
+            result = Player(model, fallback=False, log=lambda _: None)(Game(), 'FRANCE')
+        self.assertEqual(result, ['A PAR - BUR', 'A MAR H', 'F BRE H'])
+
     def test_legal_but_conflicting_model_falls_back_or_fails_closed(self):
         game = Game()
         holds = ['A PAR H', 'A MAR H', 'F BRE H']
         model = Mock()
-        model.orders.return_value = ['A PAR - BUR', 'A MAR - BUR', 'F BRE H']
+        model.orders.return_value = ['A PAR - BUR VIA', 'A MAR H', 'F BRE H']
         with patch('ai_bot.player.choose_orders', return_value=holds):
             self.assertEqual(Player(model, log=lambda _: None)(game, 'FRANCE'), holds)
             with self.assertRaises(ModelError):
