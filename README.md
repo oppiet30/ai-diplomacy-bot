@@ -107,6 +107,24 @@ The file maps ruleset constants to multipliers (see `cpu_bot/tuned.py` for the
 names). A missing or invalid file stops the run before any order is sent.
 The fallback used when a model plan is rejected is still the standard DumbBot.
 
+## Lookahead search seats
+
+A seat named in `search_seats` plays DumbBot with lookahead search and makes no
+Ollama call. It tries a few variants of DumbBot's plan by playing each one
+forward in a copy of the game, and submits the best. `{}` uses the defaults:
+
+```json
+"search_seats": {"bot2": {}}
+```
+
+Optional settings are `candidates` (default 4, at most 20), `rollouts` (2, at
+most 10) and `depth` in movement phases (2, at most 4). A default movement turn
+takes a few seconds on a small CPU, and time grows with all three settings. A
+seat cannot also be in `dumbbot_weights`. In local 8-year games against six
+DumbBot opponents (102 games) the search seat averaged 5.07 centers against
+3.62 for plain DumbBot; the search assumes opponents play DumbBot, so expect a
+smaller edge against other players.
+
 ## Tests and GitHub runners
 
 ```bash

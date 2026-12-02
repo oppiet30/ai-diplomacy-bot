@@ -97,5 +97,15 @@ def search_orders(game, power, candidates=4, rollouts=2, depth=2, rng=None):
         random.setstate(saved)
 
 
+# Allowed settings and their upper limits; a move costs roughly candidates * rollouts * depth.
+LIMITS = {'candidates': 20, 'rollouts': 10, 'depth': 4}
+
+
+def valid_settings(settings):
+    return (isinstance(settings, dict)
+            and all(name in LIMITS and type(number) is int and 1 <= number <= LIMITS[name]
+                    for name, number in settings.items()))
+
+
 def make_player(candidates=4, rollouts=2, depth=2):
     return lambda game, power: search_orders(game, power, candidates, rollouts, depth)
