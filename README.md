@@ -92,6 +92,21 @@ and a dry-run before enabling live submission. If a live game repeatedly
 reports `Model failed validation; no orders submitted`, inspect its private
 `fallback_to_dumbbot` setting and the new validation reason in the logs.
 
+## Tuned DumbBot seats
+
+`dumbbot_weights` maps a seat label from `api_keys` to a weights file made by
+`tools/tune.py`. A seat named there plays DumbBot with those weights and makes
+no Ollama call; every other seat is unchanged, so a tuned seat can play beside
+model seats in the same game:
+
+```json
+"dumbbot_weights": {"bot1": "~/ai-diplomacy-bot-tuning/best.json"}
+```
+
+The file maps ruleset constants to multipliers (see `cpu_bot/tuned.py` for the
+names). A missing or invalid file stops the run before any order is sent.
+The fallback used when a model plan is rejected is still the standard DumbBot.
+
 ## Tests and GitHub runners
 
 ```bash

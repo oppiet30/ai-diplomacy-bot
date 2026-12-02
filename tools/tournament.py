@@ -2,8 +2,8 @@
 
 A *player* is any function ``f(game, power) -> list of order strings``. Name one
 on the command line as ``module:function``, ``search[:candidates:rollouts:depth]``
-for lookahead search, or use a built-in: ``dumbbot``,
-``random`` (a random legal order for every unit) or ``hold``.
+for lookahead search, ``weights:<file.json>`` for DumbBot with tuned weights, or
+a built-in: ``dumbbot``, ``random`` (a random legal order for every unit) or ``hold``.
 
 The field is every power playing DumbBot except the seats you give the
 challenger. Seats rotate across games, so the challenger plays each power
@@ -62,6 +62,9 @@ def load_player(name):
         # search[:candidates:rollouts:depth]
         from cpu_bot.lookahead import make_player
         return make_player(*(int(part) for part in name.split(':')[1:]))
+    if name.startswith('weights:'):
+        from cpu_bot.tuned import player_from_file
+        return player_from_file(name[len('weights:'):])
     module, _, function = name.partition(':')
     return getattr(importlib.import_module(module), function)
 
