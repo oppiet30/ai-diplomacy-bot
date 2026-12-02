@@ -92,6 +92,66 @@ and a dry-run before enabling live submission. If a live game repeatedly
 reports `Model failed validation; no orders submitted`, inspect its private
 `fallback_to_dumbbot` setting and the new validation reason in the logs.
 
+## Tuned DumbBot seats
+
+`dumbbot_weights` maps a seat label from `api_keys` to a weights file made by
+`tools/tune.py`. A seat named there plays DumbBot with those weights and makes
+no Ollama call; every other seat is unchanged, so a tuned seat can play beside
+model seats in the same game:
+
+```json
+"dumbbot_weights": {"bot1": "~/ai-diplomacy-bot-tuning/best.json"}
+```
+
+The file maps ruleset constants to multipliers (see `cpu_bot/tuned.py` for the
+names). A missing or invalid file stops the run before any order is sent.
+The fallback used when a model plan is rejected is still the standard DumbBot.
+
+## Lookahead search seats
+
+A seat named in `search_seats` plays DumbBot with lookahead search and makes no
+Ollama call. It tries a few variants of DumbBot's plan by playing each one
+forward in a copy of the game, and submits the best. `{}` uses the defaults:
+
+```json
+"search_seats": {"bot2": {}}
+```
+
+Optional settings are `candidates` (default 4, at most 20), `rollouts` (2, at
+most 10) and `depth` in movement phases (2, at most 4). A default movement turn
+takes a few seconds on a small CPU, and time grows with all three settings. A
+seat cannot also be in `dumbbot_weights`. In local 8-year games against six
+DumbBot opponents (102 games) the search seat averaged 5.07 centers against
+3.62 for plain DumbBot; the search assumes opponents play DumbBot, so expect a
+smaller edge against other players.
+
+## Local tournaments and tuning
+
+These tools play games on the local `diplomacy` engine. They do not contact
+webDiplomacy and need no API keys. Run them from the repository root.
+
+Score one challenger seat against six DumbBot seats; the challenger rotates
+through all seven powers:
+
+```bash
+.venv/bin/python -m tools.tournament --challenger search --games 42 --years 8 --jobs 4
+```
+
+A challenger is `dumbbot`, `random`, `hold`, `search[:candidates:rollouts:depth]`,
+`weights:<file.json>` or your own `module:function` taking `(game, power)` and
+returning order strings. Scores are noisy: compare against `dumbbot` using the
+same `--seed`, and distrust small gaps from a few dozen games.
+
+Tune DumbBot's weights by random hill climbing (rerunning with the same `--out`
+resumes):
+
+```bash
+.venv/bin/python -m tools.tune --out ~/ai-diplomacy-bot-tuning --generations 20 --jobs 4
+```
+
+Confirm any result on a fresh `--seed` before using it. Two tuning runs (20 and
+30 generations) found no measurable improvement over the standard weights.
+
 ## Tests and GitHub runners
 
 ```bash

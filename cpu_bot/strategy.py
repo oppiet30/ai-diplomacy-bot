@@ -8,11 +8,15 @@ _rules = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_rules)
 
 
-def choose_orders(game, power):
-    """Use DumbBot's choices, falling back only when an order is illegal."""
+def choose_orders(game, power, rules=None):
+    """Use DumbBot's choices, falling back only when an order is illegal.
+
+    ``rules`` is an alternative loaded copy of the ruleset (see ``cpu_bot.tuned``).
+    """
+    _rules_in_use = rules or _rules
     possible = game.get_all_possible_orders()
     legal = set().union(*(set(rows) for rows in possible.values()))
-    chosen = _rules.run_game(game, power)
+    chosen = _rules_in_use.run_game(game, power)
     if game.phase_type == 'A':
         count = len(game.powers[power].centers) - len(game.powers[power].units)
         result = []

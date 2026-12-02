@@ -145,6 +145,56 @@ class BotTests(unittest.TestCase):
         self.assertEqual([p['ready'] for p in posts],['No'])
         self.assertEqual(len(selector.confirmed), 1)
 
+    def test_seat_with_tuned_weights_skips_the_selector(self):
+        import json,tempfile
+        context,public=snapshot();posts=[]
+        class Fake:
+            url='http://webdip.local/api.php'
+            def __init__(self,*args):pass
+            def context(self,_):return copy.deepcopy(context)
+            def public_file(self,file):return public if 'game.json' in file['url'] else VARIANT
+            def request(self,url,private,payload):
+                posts.append(copy.deepcopy(payload));return payload['orders']
+        used=[]
+        def forbidden(game,power):used.append(power);return choose_orders(game,power)
+        with tempfile.TemporaryDirectory() as folder:
+            path=f'{folder}/w.json'
+            with open(path,'w') as handle:json.dump({'SPRING_PROXIMITY_ATTACK_WEIGHT':2.0},handle)
+            config=dict(api_url=Fake.url,api_keys=dict(bot1='a'*64,bot2='b'*64),game_ids=[5],
+                        dumbbot_weights=dict(bot1=path))
+            logs=[]
+            run(config,log=logs.append,client_class=Fake,order_selector=forbidden)
+            self.assertTrue(any('bot1 game 5: dry run' in line for line in logs),logs)
+            self.assertTrue(any('bot2 game 5: dry run' in line for line in logs),logs)
+            self.assertEqual(len(used),1,used)
+            with open(path,'w') as handle:json.dump({'SIZE_CONSTANT':2},handle)
+            with self.assertRaises(ValueError):run(config,log=lambda _:None,client_class=Fake,order_selector=forbidden)
+        for bad in ({'nobody':'x.json'},{'bot1':''},['bot1']):
+            with self.assertRaises(ValueError):
+                validate_config(dict(api_url=Fake.url,api_keys=dict(bot1='a'*64),game_ids=[5],dumbbot_weights=bad))
+
+    def test_search_seat_plays_a_server_board_without_the_selector(self):
+        context,public=snapshot();posts=[]
+        class Fake:
+            url='http://webdip.local/api.php'
+            def __init__(self,*args):pass
+            def context(self,_):return copy.deepcopy(context)
+            def public_file(self,file):return public if 'game.json' in file['url'] else VARIANT
+            def request(self,url,private,payload):
+                posts.append(copy.deepcopy(payload));return payload['orders']
+        def forbidden(game,power):raise AssertionError('selector used for a search seat')
+        config=dict(api_url=Fake.url,api_keys=dict(bot1='a'*64),game_ids=[5],
+                    search_seats=dict(bot1=dict(candidates=3,rollouts=1,depth=1)))
+        logs=[]
+        self.assertEqual(run(config,log=logs.append,client_class=Fake,order_selector=forbidden),0)
+        self.assertTrue(any('bot1 game 5: dry run' in line for line in logs),logs)
+        self.assertFalse(posts)
+        base=dict(api_url=Fake.url,api_keys=dict(bot1='a'*64),game_ids=[5])
+        for bad in ({'nobody':{}},{'bot1':{'candidates':0}},{'bot1':{'depth':99}},{'bot1':{'speed':1}},['bot1']):
+            with self.assertRaises(ValueError):validate_config(dict(base,search_seats=bad))
+        with self.assertRaises(ValueError):
+            validate_config(dict(base,search_seats={'bot1':{}},dumbbot_weights={'bot1':'x.json'}))
+
     def test_order_response_normalization(self):
         row=dict(type='Build Fleet',terrID=78,toTerrID=78,fromTerrID=None,viaConvoy='No')
         saved=dict(row,terrID=None,fromTerrID=0)

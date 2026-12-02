@@ -14,6 +14,34 @@ def legal_choices(game, power):
     return choices
 
 
+def empty_center_threats(game, power):
+    """Own supply centers with no own unit on them that an enemy unit can enter.
+
+    Uses the engine's legal moves, so army/fleet adjacency and coasts are exact.
+    """
+    possible = game.get_all_possible_orders()
+    occupied = {unit.split()[1][:3] for unit in game.get_units(power)}
+    threats = []
+    for center in sorted(game.get_centers(power)):
+        if center[:3] in occupied:
+            continue
+        enemies = []
+        for other in game.powers:
+            if other == power:
+                continue
+            for unit in game.get_units(other):
+                if unit.startswith('*'):
+                    continue
+                prefix = unit + ' - '
+                rows = possible.get(unit.split()[1], [])
+                if any(row.startswith(prefix) and row[len(prefix):].split()[0][:3] == center[:3]
+                       for row in rows):
+                    enemies.append(unit)
+        if enemies:
+            threats.append({'center': center, 'enemy_units_that_can_enter': enemies})
+    return threats
+
+
 def validate_orders(orders, choices):
     if not isinstance(orders, list) or len(orders) != len(choices):
         count = len(orders) if isinstance(orders, list) else type(orders).__name__
@@ -72,6 +100,7 @@ class Player:
             'adjacency': self.adjacency(game, choices),
             'baseline_orders': baseline,
             'baseline_coordination_issues': coordination_issues(baseline),
+            'empty_center_threats': empty_center_threats(game, power),
             'previous_turn': (self.feedback.previous(self.feedback_key, game, power)
                               if self.feedback and self.feedback_key else None),
             'legal_orders': choices}
