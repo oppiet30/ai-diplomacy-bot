@@ -8,5 +8,6 @@
     "timeout_seconds": 120
   },
   "fallback_to_dumbbot": true,
-  "dumbbot_weights": {}
+  "dumbbot_weights": {},
+  "search_seats": {}
 }

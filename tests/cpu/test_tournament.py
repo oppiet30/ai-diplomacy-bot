@@ -2,7 +2,7 @@ import unittest
 
 from diplomacy import Game
 
-from tools.tournament import POWERS, play_game, random_legal, summarize
+from tools.tournament import POWERS, load_player, play_game, random_legal, summarize
 
 
 class TournamentTests(unittest.TestCase):
@@ -16,6 +16,11 @@ class TournamentTests(unittest.TestCase):
                     game.set_orders(power, orders)
                     self.assertTrue(set(orders) <= legal | {'WAIVE'}, orders)
                 game.process()
+
+    def test_search_player_names_resolve(self):
+        self.assertTrue(callable(load_player('search')))
+        self.assertTrue(callable(load_player('search:3:1:1')))
+        self.assertEqual(play_game('search:2:1:1', {'FRANCE'}, 1, 4).keys(), set(POWERS))
 
     def test_summarize_splits_challenger_from_field(self):
         centers = dict.fromkeys(POWERS, 3)

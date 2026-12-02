@@ -1,8 +1,9 @@
 """Play local bot-vs-bot games and score each bot by supply centers.
 
 A *player* is any function ``f(game, power) -> list of order strings``. Name one
-on the command line as ``module:function`` or use ``weights:<file.json>`` for DumbBot with tuned weights, or a built-in: ``dumbbot``,
-``random`` (a random legal order for every unit) or ``hold``.
+on the command line as ``module:function``, ``search[:candidates:rollouts:depth]``
+for lookahead search, ``weights:<file.json>`` for DumbBot with tuned weights, or
+a built-in: ``dumbbot``, ``random`` (a random legal order for every unit) or ``hold``.
 
 The field is every power playing DumbBot except the seats you give the
 challenger. Seats rotate across games, so the challenger plays each power
@@ -57,6 +58,10 @@ BUILTIN = {'dumbbot': dumbbot, 'random': random_legal, 'hold': hold}
 def load_player(name):
     if name in BUILTIN:
         return BUILTIN[name]
+    if name == 'search' or name.startswith('search:'):
+        # search[:candidates:rollouts:depth]
+        from cpu_bot.lookahead import make_player
+        return make_player(*(int(part) for part in name.split(':')[1:]))
     if name.startswith('weights:'):
         from cpu_bot.tuned import player_from_file
         return player_from_file(name[len('weights:'):])

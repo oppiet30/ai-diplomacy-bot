@@ -8,6 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 from .board import Board
+from .lookahead import make_player, valid_settings
 from .strategy import choose_orders
 from .tuned import player_from_file
 
@@ -66,6 +67,12 @@ def validate_config(config):
     if (not isinstance(weights, dict) or any(label not in keys or not isinstance(path, str) or not path
                                              for label, path in weights.items())):
         raise ValueError('dumbbot_weights must map api_keys labels to weight file paths')
+    search = config.get('search_seats', {})
+    if (not isinstance(search, dict)
+            or any(label not in keys or not valid_settings(settings) for label, settings in search.items())):
+        raise ValueError('search_seats must map api_keys labels to search settings')
+    if set(search) & set(weights):
+        raise ValueError('A seat cannot be in both search_seats and dumbbot_weights')
     return config
 
 
@@ -115,9 +122,12 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
         order_selector = choose_orders
     validate_config(config)
     errors = 0
-    # Seats named in dumbbot_weights play DumbBot with tuned weights, not the order_selector.
+    # Seats named in dumbbot_weights or search_seats do not use the order_selector.
     tuned = {label: player_from_file(Path(path).expanduser())
              for label, path in config.get('dumbbot_weights', {}).items()}
+    # Seats named in search_seats play DumbBot with lookahead search.
+    tuned.update({label: make_player(**settings)
+                  for label, settings in config.get('search_seats', {}).items()})
     if not config['game_ids']:
         log('No game IDs configured; no orders sent.')
     for label, key in config['api_keys'].items():
