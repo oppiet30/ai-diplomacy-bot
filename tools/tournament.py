@@ -58,6 +58,10 @@ BUILTIN = {'dumbbot': dumbbot, 'random': random_legal, 'hold': hold}
 def load_player(name):
     if name in BUILTIN:
         return BUILTIN[name]
+    if name == 'search' or name.startswith('search:'):
+        # search[:candidates:rollouts:depth]
+        from cpu_bot.lookahead import make_player
+        return make_player(*(int(part) for part in name.split(':')[1:]))
     module, _, function = name.partition(':')
     return getattr(importlib.import_module(module), function)
 
