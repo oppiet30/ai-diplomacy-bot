@@ -11,6 +11,7 @@ import itertools
 import json
 from pathlib import Path
 
+from .fast_factors import accelerate
 from .strategy import choose_orders
 
 _path = Path(__file__).resolve().parents[1] / 'diplomacy_research/players/rulesets/dumbbot_ruleset.py'
@@ -33,6 +34,7 @@ def load_rules(multipliers=None):
     spec = importlib.util.spec_from_file_location(f'tuned_dumbbot_{next(_counter)}', _path)
     rules = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rules)
+    accelerate(rules)
     for name, factor in (multipliers or {}).items():
         if name not in TUNABLE:
             raise ValueError(f'{name} is not a tunable constant')
