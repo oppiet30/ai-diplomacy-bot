@@ -164,7 +164,19 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
                         raise ValueError('Game changed before submission; retry next run')
                     payload['ready'] = 'No'
                     received = client.request(client.url + '?route=game/orders', True, payload)
-                    if not isinstance(received, list) or not orders_match(payload['orders'], received):
+                    accepted = isinstance(received, list) and orders_match(payload['orders'], received)
+                    if (not accepted and isinstance(received, list) and game['phase'] == 'Diplomacy'
+                            and config.get('fallback_to_dumbbot', True) is True):
+                        # A seat repeating an order the server refuses would otherwise stall the game.
+                        replacement = choose_orders(board.game, power)
+                        if replacement != orders:
+                            log(f'{label} game {game_id}: server did not save {orders}; trying DumbBot orders'
+                                + order_diff(payload['orders'], received))
+                            orders = replacement
+                            payload['orders'] = [board.translate(o, country) for o in orders]
+                            received = client.request(client.url + '?route=game/orders', True, payload)
+                            accepted = isinstance(received, list) and orders_match(payload['orders'], received)
+                    if not accepted:
                         raise ValueError('Server did not save the requested orders; left unready'
                                           + order_diff(payload['orders'], received))
                     payload['ready'] = 'Yes'

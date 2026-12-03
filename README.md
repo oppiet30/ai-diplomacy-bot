@@ -14,6 +14,10 @@ existing webDiplomacy API. No hosted AI API or OpenAI billing is required.
 - Dry-run is the default. Only explicit game IDs are processed; ready, finished,
   paused, processing and unsupported positions are skipped by the inherited adapter.
 - Submission rechecks the phase, saves unready, verifies returned orders, then marks ready.
+- Convoys, convoyed moves and supports of convoyed armies are sent with the chain of
+  fleets that webDiplomacy requires. If the server does not save a seat's movement
+  orders, DumbBot's orders are tried once (unless `fallback_to_dumbbot` is `false`);
+  if those are not saved either, the seat is left unready.
 - Model plans also reject conflicting own moves, blocked friendly destinations, direct
   swaps, and supports/convoys that contradict the selected own-unit order. These are
   strategy checks; the engine's legal orders and adjudication rules are unchanged.

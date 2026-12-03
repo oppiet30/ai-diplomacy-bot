@@ -2,6 +2,9 @@
 import re
 from diplomacy import Game
 
+# Longer convoys are not searched for, which keeps a failed search small.
+MAX_CONVOY_FLEETS = 7
+
 
 def normalized(name):
     return re.sub(r'[^A-Z0-9]', '', name.upper())
@@ -65,6 +68,40 @@ class Board:
     def territory_id(self, loc, parent=False):
         return self.ids[loc[:3] if parent else loc]
 
+    def borders(self, start, end, kind):
+        """Whether a unit of this kind ('army' or 'fleet') can cross from start into end or its coasts."""
+        parent = self.locations[end][:3]
+        return any(edge[kind] and self.locations[edge['id']][:3] == parent
+                   for edge in self.territories[start]['borders'])
+
+    def convoy_path(self, start, end, include=None, exclude=None):
+        """The army's territory, then a chain of fleets at sea leading to end; None if there is none.
+
+        webDiplomacy only accepts convoy-related orders that come with this chain.
+        include is a fleet the chain must use; exclude is one it must not use.
+        """
+        at_sea = {self.ids[unit.split()[1]]
+                  for power in self.game.powers for unit in self.game.get_units(power)
+                  if unit.startswith('F ')}
+        fleets = {i for i in at_sea if self.territories[i]['type'] == 'Sea' and i != exclude}
+
+        def water(a):
+            return [edge['id'] for edge in self.territories[a]['borders']
+                    if edge['fleet'] and not edge['army']]
+
+        # Breadth first, so the first chain found is a shortest one.
+        paths = [[start]]
+        while paths and len(paths[0]) <= MAX_CONVOY_FLEETS:
+            longer = []
+            for path in paths:
+                for step in water(path[-1]):
+                    if step == end and len(path) > 1 and (include is None or include in path):
+                        return path
+                    if step in fleets and step not in path:
+                        longer.append(path + [step])
+            paths = longer
+        return None
+
     def translate(self, order, country):
         row = dict(type='', terrID=None, toTerrID=None, fromTerrID=None, viaConvoy='No', countryID=country)
         if order == 'WAIVE':
@@ -79,6 +116,8 @@ class Board:
             row['type'] = 'Move' if action == '-' else 'Retreat'
             row['toTerrID'] = self.territory_id(words[3])
             row['viaConvoy'] = 'Yes' if 'VIA' in words else 'No'
+            if row['viaConvoy'] == 'Yes':
+                self.add_convoy_path(row, row['terrID'], row['toTerrID'])
         elif action == 'D':
             row['type'] = 'Disband' if self.game.phase_type == 'R' else 'Destroy'
             if row['type'] == 'Destroy':
@@ -94,7 +133,18 @@ class Board:
                 row['type'] = 'Convoy' if action == 'C' else 'Support move'
                 row['fromTerrID'] = self.territory_id(words[4], parent=True)
                 row['toTerrID'] = self.territory_id(words[6], parent=True)
+                army, target = row['fromTerrID'], row['toTerrID']
+                if action == 'C':
+                    self.add_convoy_path(row, army, target, include=row['terrID'])
+                elif words[3] == 'A' and not self.borders(army, target, 'army'):
+                    self.add_convoy_path(row, army, target, exclude=row['terrID'])
         else:
             raise ValueError('Unsupported engine order: ' + order)
         return row
+
+    def add_convoy_path(self, row, army, target, include=None, exclude=None):
+        path = self.convoy_path(army, target, include, exclude)
+        # Without a chain the server will reject the order, which the client handles.
+        if path:
+            row['convoyPath'] = path
 
