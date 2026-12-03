@@ -131,10 +131,11 @@ For example:
 "search_seats": {"bot2": {"candidates": 8, "rollouts": 3}}
 ```
 
-A movement turn takes a few seconds at the defaults on a small CPU, and the
-time grows roughly with `candidates` x `rollouts` x `depth`. Playing strength has
-only been measured at the defaults, so larger values are not known to play
-better. Retreats and builds always use DumbBot.
+A movement turn takes about a second or less at the defaults on a small CPU, and
+the time grows roughly with `candidates` x `rollouts` x `depth`. In 60-game runs,
+8 candidates played better than 4 (5.42 against 4.90 centers) and 8 candidates
+with 4 rollouts better still (5.77); a depth of 3 did not help. Retreats and
+builds always use DumbBot.
 
 A seat cannot also be in `dumbbot_weights`. In local 8-year games against six
 DumbBot opponents (102 games) the search seat averaged 5.07 centers against

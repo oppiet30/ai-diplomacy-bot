@@ -2,10 +2,13 @@
 import importlib.util
 from pathlib import Path
 
+from .fast_factors import accelerate
+
 _path = Path(__file__).resolve().parents[1] / 'diplomacy_research/players/rulesets/dumbbot_ruleset.py'
 _spec = importlib.util.spec_from_file_location('cpu_dumbbot_ruleset', _path)
 _rules = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_rules)
+accelerate(_rules)  # Same results as the original, with the map lookups cached.
 
 
 def choose_orders(game, power, rules=None):
