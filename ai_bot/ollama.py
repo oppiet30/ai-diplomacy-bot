@@ -61,6 +61,12 @@ class Ollama:
                     'center is likely to be lost, so consider covering it. '
                     'Use previous_turn when present to reconsider unproductive plans; its '
                     'observations do not prove why a move failed or succeeded. '
+                    'previous_turn.failed_moves lists your moves whose unit is still where '
+                    'it started, with how many turns in a row you ordered them; '
+                    'earlier_turns shows what you tried before that. Moves that keep '
+                    'failing have been taken out of legal_orders (removed_failed_moves). '
+                    'A move in failed_moves_needing_more_support is only allowed if more '
+                    'of your own units support it than last time; otherwise change the plan. '
                     'Choose exactly one order for each unit from its legal_orders list. Do not invent '
                     'units, orders or provinces. No negotiation or player messages.')},
                 {'role': 'user', 'content': json.dumps(position, separators=(',', ':'))}]}

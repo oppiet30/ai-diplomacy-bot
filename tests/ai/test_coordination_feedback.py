@@ -150,6 +150,89 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(feedback['centers_gained'], ['SPA'])
         self.assertEqual(feedback['centers_lost'], ['MAR'])
 
+    def play(self, phase, orders):
+        self.game.set_current_phase(phase)
+        self.store.save(self.key, self.game, 'FRANCE', orders)
+
+    def test_counts_repeated_failed_moves_over_four_turns(self):
+        stuck = ['A PAR - BUR', 'A MAR S A PAR - BUR', 'F BRE H']
+        for phase in ['S1901M', 'F1901M', 'S1902M', 'F1902M', 'S1903M']:
+            self.play(phase, stuck)
+        self.game.set_current_phase('F1903M')
+        feedback = self.store.previous(self.key, self.game, 'FRANCE')
+        self.assertEqual(feedback['failed_moves'], [
+            {'order': 'A PAR - BUR', 'turns_in_a_row': 4, 'own_supports_last_time': 1}])
+        self.assertEqual([t['phase'] for t in feedback['earlier_turns']], ['F1902M', 'S1902M', 'F1901M'])
+        # A unit that has left its starting province did not fail.
+        self.game.set_units('FRANCE', ['A BUR', 'A MAR', 'F BRE'], reset=True)
+        self.assertEqual(self.store.previous(self.key, self.game, 'FRANCE')['failed_moves'], [])
+
+    def test_a_gap_or_a_different_order_ends_the_count(self):
+        move = ['A PAR - BUR']
+        self.play('S1901M', move)
+        self.play('S1902M', move)  # F1901M is missing.
+        self.game.set_current_phase('F1902M')
+        feedback = self.store.previous(self.key, self.game, 'FRANCE')
+        self.assertEqual(feedback['failed_moves'][0]['turns_in_a_row'], 1)
+        self.assertEqual(feedback['earlier_turns'], [])
+        self.play('F1902M', ['A PAR H'])
+        self.play('S1903M', move)
+        self.game.set_current_phase('F1903M')
+        self.assertEqual(self.store.previous(self.key, self.game, 'FRANCE')['failed_moves'][0]['turns_in_a_row'], 1)
+
+    def test_reads_old_records_and_saving_a_phase_twice_keeps_one(self):
+        self.store.path.write_text(json.dumps({self.key: {
+            'phase': 'S1901M', 'orders': ['A PAR - BUR'], 'centers': ['PAR'], }}))
+        self.play('F1901M', ['A PAR - BUR'])
+        self.play('F1901M', ['A PAR - BUR'])
+        self.game.set_current_phase('S1902M')
+        feedback = self.store.previous(self.key, self.game, 'FRANCE')
+        self.assertEqual(feedback['failed_moves'][0]['turns_in_a_row'], 2)
+        self.assertEqual(len(feedback['earlier_turns']), 1)
+
+    def stuck_player(self, orders, answers, baseline, **options):
+        for phase in ['S1901M', 'F1901M']:
+            self.play(phase, orders)
+        self.game.set_current_phase('S1902M')
+        seen = []
+        model = Mock()
+        replies = iter(answers)
+        model.orders.side_effect = lambda position: (seen.append(json.loads(json.dumps(position))), next(replies))[1]
+        player = Player(model, feedback=self.store, log=lambda _: None, **options)
+        player.begin_turn('http://test/api.php', 5, self.game, 'FRANCE')
+        with patch('ai_bot.player.choose_orders', return_value=baseline):
+            return player(self.game, 'FRANCE'), seen
+
+    def test_removes_a_failing_move_that_no_unit_can_support(self):
+        stuck = ['F BRE - MAO', 'A PAR H', 'A MAR H']
+        result, seen = self.stuck_player(stuck, [['F BRE H', 'A PAR H', 'A MAR H']], stuck)
+        self.assertEqual(result, ['F BRE H', 'A PAR H', 'A MAR H'])
+        self.assertNotIn('F BRE - MAO', seen[0]['legal_orders']['F BRE'])
+        self.assertEqual(seen[0]['baseline_orders'], ['F BRE H', 'A PAR H', 'A MAR H'])
+        self.assertEqual(seen[0]['previous_turn']['removed_failed_moves'], ['F BRE - MAO'])
+
+    def test_a_supportable_move_may_be_retried_with_support(self):
+        stuck = ['A PAR - BUR', 'A MAR H', 'F BRE H']
+        supported = ['A PAR - BUR', 'A MAR S A PAR - BUR', 'F BRE H']
+        result, seen = self.stuck_player(stuck, [supported], stuck)
+        self.assertEqual(result, supported)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]['baseline_orders'], ['A PAR H', 'A MAR H', 'F BRE H'])
+
+    def test_asks_again_after_an_unsupported_retry(self):
+        stuck = ['A PAR - BUR', 'A MAR H', 'F BRE H']
+        other = ['A PAR - PIC', 'A MAR H', 'F BRE H']
+        result, seen = self.stuck_player(stuck, [stuck, other], stuck)
+        self.assertEqual(result, other)
+        self.assertEqual(len(seen), 2)
+        offered = [o for rows in seen[1]['legal_orders'].values() for o in rows]
+        self.assertFalse([o for o in offered if 'A PAR - BUR' in o])
+
+    def test_a_removed_move_chosen_anyway_falls_back_without_it(self):
+        stuck = ['F BRE - MAO', 'A PAR H', 'A MAR H']
+        result, _ = self.stuck_player(stuck, [stuck], stuck)
+        self.assertEqual(result, ['F BRE H', 'A PAR H', 'A MAR H'])
+
     def test_save_failure_does_not_turn_successful_submission_into_error(self):
         messages = []
         player = Player(Mock(), feedback=self.store, log=messages.append)

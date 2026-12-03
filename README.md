@@ -19,9 +19,16 @@ existing webDiplomacy API. No hosted AI API or OpenAI billing is required.
   strategy checks; the engine's legal orders and adjudication rules are unchanged.
   Rejected plans use the existing validated DumbBot fallback (or fail closed when
   fallback is disabled). DumbBot's own strategy is unchanged.
-- The CLI remembers confirmed movement submissions in a `.feedback.private.json` file
-  beside the private config. The next movement season receives submitted orders,
-  destination-occupancy observations and center changes. Dry-runs never update it.
+- The CLI remembers the last four confirmed movement submissions of each seat in a
+  `.feedback.private.json` file beside the private config. The next movement season
+  receives the submitted orders, destination-occupancy observations, center changes
+  and a list of moves whose unit is still where it started, with how many turns in a
+  row each was ordered. A move that has failed twice in a row may only be retried
+  with more of the seat's own support than last time. If no unit can add that, the
+  move is not offered to the model; if the model retries it without the support, it
+  is asked once more without that move (a second Ollama call). DumbBot's suggestion
+  and the fallback hold such a unit instead. After a turn off, the move is allowed
+  again. Dry-runs never update the file.
   Delete that file to reset memory. Missing, corrupt or stale feedback is ignored.
 - No trained research weights, datasets or player messages are bundled or sent to Ollama.
 

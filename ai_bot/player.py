@@ -2,6 +2,7 @@
 from cpu_bot.strategy import choose_orders
 from .ollama import ModelError
 from .coordination import coordination_issues, repair_coordination, validate_coordination
+from .feedback import own_supports
 
 
 def legal_choices(game, power):
@@ -40,6 +41,49 @@ def empty_center_threats(game, power):
         if enemies:
             threats.append({'center': center, 'enemy_units_that_can_enter': enemies})
     return threats
+
+
+def limit_retries(choices, failed):
+    """Apply the rule for a move that has failed twice or more in a row.
+
+    It may be tried again only with more own support than last time. Where that is
+    impossible the move is removed now. Returns the orders still on offer, the
+    removed moves, and ``{move: supports last time}`` for those needing support.
+    """
+    offered = {unit: list(orders) for unit, orders in choices.items()}
+    removed, needing = [], {}
+    for move in failed:
+        order, last = move['order'], move['own_supports_last_time']
+        if move['turns_in_a_row'] < 2:
+            continue
+        available = sum(any(own_supports([o], order) for o in orders) for orders in choices.values())
+        if available > last:
+            needing[order] = last
+        else:
+            removed.append(order)
+            remove_move(offered, order)
+    return offered, removed, needing
+
+
+def remove_move(offered, move):
+    """Drop ``move``, and own supports and convoys for it, from the orders on offer."""
+    unit_type, location, _, destination = move.split()[:4]
+    for unit, orders in offered.items():
+        offered[unit] = [o for o in orders if o != move and not (
+            len(o.split()) == 7 and o.split()[3:6] == [unit_type, location, '-']
+            and o.split()[6][:3] == destination[:3])]
+
+
+def short_of_support(orders, needing):
+    return [move for move, last in needing.items()
+            if move in orders and own_supports(orders, move) <= last]
+
+
+def hold_instead(orders, moves, offered):
+    """Replace ``moves`` with holds and fix supports that this leaves without a target."""
+    held = [' '.join(o.split()[:2]) + ' H' if o in moves else o for o in orders]
+    return [o if o in offered.get(' '.join(o.split()[:2]), ()) else ' '.join(o.split()[:2]) + ' H'
+            for o in repair_coordination(held, offered)]
 
 
 def validate_orders(orders, choices):
@@ -82,6 +126,15 @@ class Player:
         return {location: sorted(game.map.loc_abut[location])
                 for location in sorted(near) if location in game.map.loc_abut}
 
+    def ask(self, position, power, offered):
+        result = validate_orders(self.model.orders(position), offered)
+        if coordination_issues(result):
+            repaired = repair_coordination(result, offered)
+            if not coordination_issues(repaired):
+                self.log(f'{power}: repaired conflicting own-unit orders {result} -> {repaired}')
+                result = validate_orders(repaired, offered)
+        return validate_coordination(result)
+
     def __call__(self, game, power):
         # Use the tested phase adapter for retreats/builds in this first version.
         if game.phase_type != 'M':
@@ -91,6 +144,18 @@ class Player:
         if not choices:
             return []
         baseline = validate_orders(choose_orders(game, power), choices)
+        previous = (self.feedback.previous(self.feedback_key, game, power)
+                    if self.feedback and self.feedback_key else None)
+        offered, removed, needing = limit_retries(choices, previous['failed_moves'] if previous else [])
+        # DumbBot has no memory, so its suggestion (also the fallback) follows the same rule.
+        repeats = [o for o in baseline if o in removed] + short_of_support(baseline, needing)
+        if repeats:
+            baseline = validate_orders(hold_instead(baseline, repeats, offered), offered)
+        if removed:
+            self.log(f'{power}: not offering moves that keep failing: {removed}')
+        if previous:
+            previous['removed_failed_moves'] = removed
+            previous['failed_moves_needing_more_support'] = list(needing)
         position = {
             'power': power, 'phase': game.get_current_phase(),
             'powers': {name: {'units': game.get_units(name),
@@ -101,17 +166,27 @@ class Player:
             'baseline_orders': baseline,
             'baseline_coordination_issues': coordination_issues(baseline),
             'empty_center_threats': empty_center_threats(game, power),
-            'previous_turn': (self.feedback.previous(self.feedback_key, game, power)
-                              if self.feedback and self.feedback_key else None),
-            'legal_orders': choices}
+            'previous_turn': previous,
+            'legal_orders': offered}
         try:
-            result = validate_orders(self.model.orders(position), choices)
-            if coordination_issues(result):
-                repaired = repair_coordination(result, choices)
-                if not coordination_issues(repaired):
-                    self.log(f'{power}: repaired conflicting own-unit orders {result} -> {repaired}')
-                    result = validate_orders(repaired, choices)
-            result = validate_coordination(result)
+            result = self.ask(position, power, offered)
+            repeats = short_of_support(result, needing)
+            if repeats:
+                # Ask once more without them; the model must then choose something else.
+                self.log(f'{power}: asking again without unsupported retries {repeats}')
+                for move in repeats:
+                    del needing[move]
+                    remove_move(offered, move)
+                previous['removed_failed_moves'] = removed + repeats
+                previous['failed_moves_needing_more_support'] = list(needing)
+                position['baseline_orders'] = baseline = hold_instead(
+                    baseline, [o for o in baseline if o in repeats], offered)
+                position['baseline_coordination_issues'] = coordination_issues(baseline)
+                result = self.ask(position, power, offered)
+                repeats = short_of_support(result, needing)
+                if repeats:
+                    self.log(f'{power}: holding instead of unsupported retries {repeats}')
+                    result = validate_coordination(hold_instead(result, repeats, offered))
             self.log(f'{power} {position["phase"]}: validated Ollama orders')
             if all(order.endswith(' H') for order in result):
                 self.log(f'{power}: all units holding; review strategic progress')
