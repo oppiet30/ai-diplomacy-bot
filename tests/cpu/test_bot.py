@@ -184,13 +184,13 @@ class BotTests(unittest.TestCase):
                 posts.append(copy.deepcopy(payload));return payload['orders']
         def forbidden(game,power):raise AssertionError('selector used for a search seat')
         config=dict(api_url=Fake.url,api_keys=dict(bot1='a'*64),game_ids=[5],
-                    search_seats=dict(bot1=dict(candidates=3,rollouts=1,depth=1)))
+                    search_seats=dict(bot1=dict(candidates=3,rollouts=1,depth=1,tactics=True)))
         logs=[]
         self.assertEqual(run(config,log=logs.append,client_class=Fake,order_selector=forbidden),0)
         self.assertTrue(any('bot1 game 5: dry run' in line for line in logs),logs)
         self.assertFalse(posts)
         base=dict(api_url=Fake.url,api_keys=dict(bot1='a'*64),game_ids=[5])
-        for bad in ({'nobody':{}},{'bot1':{'candidates':0}},{'bot1':{'depth':99}},{'bot1':{'speed':1}},['bot1']):
+        for bad in ({'nobody':{}},{'bot1':{'candidates':0}},{'bot1':{'depth':99}},{'bot1':{'speed':1}},{'bot1':{'tactics':1}},['bot1']):
             with self.assertRaises(ValueError):validate_config(dict(base,search_seats=bad))
         with self.assertRaises(ValueError):
             validate_config(dict(base,search_seats={'bot1':{}},dumbbot_weights={'bot1':'x.json'}))

@@ -124,6 +124,7 @@ The settings are all optional:
 | `candidates` | 4 (20) | Number of plans compared: DumbBot's plan plus variants that each change one unit's order. `1` is plain DumbBot. | Tries more alternatives |
 | `rollouts` | 2 (10) | Number of different guesses at the opponents' orders that every plan is tested against. | Makes the choice depend less on one lucky guess |
 | `depth` | 2 (4) | Number of movement turns each plan is played forward, counting the current one. | Looks further ahead, but later turns rest on more guesswork |
+| `tactics` | `false` | Also offers deliberately built attack and defense plans as candidates, ahead of the random variants. | `true` played much better in local games |
 
 For example:
 
@@ -141,6 +142,15 @@ DumbBot opponents (102 games) the search seat averaged 5.07 centers against
 3.62 for plain DumbBot; the search assumes opponents play DumbBot, so expect a
 smaller edge against other players.
 
+With `tactics`, units are coordinated on purpose: a move into a center with the
+support its defense calls for, or cover for a threatened center. In 60 more
+games with the same seed, 4 candidates averaged 6.32 centers with tactics
+against 4.90 without, and 8 candidates 7.35 against 5.42. For example:
+
+```json
+"search_seats": {"bot2": {"candidates": 8, "tactics": true}}
+```
+
 ## Local tournaments and tuning
 
 These tools play games on the local `diplomacy` engine. They do not contact
@@ -154,6 +164,7 @@ through all seven powers:
 ```
 
 A challenger is `dumbbot`, `random`, `hold`, `search[:candidates:rollouts:depth]`,
+`tactical[:candidates:rollouts:depth]` (search with `tactics`),
 `weights:<file.json>` or your own `module:function` taking `(game, power)` and
 returning order strings. Scores are noisy: compare against `dumbbot` using the
 same `--seed`, and distrust small gaps from a few dozen games.
