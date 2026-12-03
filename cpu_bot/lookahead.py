@@ -13,6 +13,7 @@ import random
 from diplomacy import Game
 
 from .strategy import choose_orders
+from .tactics import tactical_plans
 
 
 def clone(game):
@@ -27,10 +28,17 @@ def value(game, power):
     return len(game.get_centers(power)) + 0.2 * len(game.get_units(power))
 
 
-def candidate_plans(game, power, base, count, rng):
-    """The base plan plus variants that change one unit's order to another legal one."""
+def candidate_plans(game, power, base, count, rng, tactics=False):
+    """The base plan plus variants that change one unit's order to another legal one.
+
+    With ``tactics``, deliberate attack and defense plans come first, leaving at
+    least one slot for a random variant when there is room.
+    """
     possible = game.get_all_possible_orders()
-    plans, seen = [list(base)], {tuple(base)}
+    plans = [list(base)]
+    if tactics:
+        plans += tactical_plans(game, power, base, count - (2 if count >= 3 else 1))
+    seen = {tuple(plan) for plan in plans}
     for _ in range(count * 6):
         if len(plans) >= count:
             break
@@ -72,7 +80,7 @@ def rollout(game, power, plan, opponents, seed, depth):
     return value(future, power)
 
 
-def search_orders(game, power, candidates=4, rollouts=2, depth=2, rng=None):
+def search_orders(game, power, candidates=4, rollouts=2, depth=2, rng=None, tactics=False):
     """Pick orders for ``power``; non-movement phases and one-plan cases use DumbBot."""
     saved = random.getstate()  # Searching must not change the dice the real game sees.
     try:
@@ -80,7 +88,7 @@ def search_orders(game, power, candidates=4, rollouts=2, depth=2, rng=None):
         if game.phase_type != 'M' or not base:
             return base
         rng = rng or random.Random(random.getrandbits(32))
-        plans = candidate_plans(game, power, base, candidates, rng)
+        plans = candidate_plans(game, power, base, candidates, rng, tactics)
         if len(plans) == 1:
             return base
         totals = [0.0] * len(plans)
@@ -103,9 +111,10 @@ LIMITS = {'candidates': 20, 'rollouts': 10, 'depth': 4}
 
 def valid_settings(settings):
     return (isinstance(settings, dict)
-            and all(name in LIMITS and type(number) is int and 1 <= number <= LIMITS[name]
-                    for name, number in settings.items()))
+            and all(type(value) is bool if name == 'tactics' else
+                    name in LIMITS and type(value) is int and 1 <= value <= LIMITS[name]
+                    for name, value in settings.items()))
 
 
-def make_player(candidates=4, rollouts=2, depth=2):
-    return lambda game, power: search_orders(game, power, candidates, rollouts, depth)
+def make_player(candidates=4, rollouts=2, depth=2, tactics=False):
+    return lambda game, power: search_orders(game, power, candidates, rollouts, depth, tactics=tactics)
