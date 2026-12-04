@@ -91,7 +91,8 @@ class Board:
 
         # Breadth first, so the first chain found is a shortest one.
         paths = [[start]]
-        while paths and len(paths[0]) <= MAX_CONVOY_FLEETS:
+        # A chain holds the army's territory as well as its fleets.
+        while paths and len(paths[0]) <= MAX_CONVOY_FLEETS + 1:
             longer = []
             for path in paths:
                 for step in water(path[-1]):
