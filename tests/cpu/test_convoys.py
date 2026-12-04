@@ -39,6 +39,15 @@ class ConvoyPathTests(unittest.TestCase):
         for fleet in ('ENG', 'MAO', 'WES'):
             self.assertEqual(board.translate(f'F {fleet} C A LON - TUN', 1)['convoyPath'], chain)
 
+    def test_longest_chain_searched_has_seven_fleets(self):
+        fleets = ['F BAR', 'F NWG', 'F NAO', 'F MAO', 'F WES', 'F TYS', 'F ION', 'F EAS']
+        board = board_with(RUSSIA=['A STP'] + fleets)
+        chain = path_of('St. Petersburg', 'Barents Sea', 'Norwegian Sea', 'North Atlantic Ocean',
+                        'Mid-Atlantic Ocean', 'Western Mediterranean', 'Tyrrhenian Sea', 'Ionian Sea')
+        self.assertEqual(board.translate('A STP - APU VIA', 7)['convoyPath'], chain)
+        # Smyrna needs an eighth fleet.
+        self.assertNotIn('convoyPath', board.translate('A STP - SMY VIA', 7))
+
     def test_supporting_fleet_is_not_part_of_the_chain(self):
         board = board_with(ENGLAND=['A LON', 'F NTH', 'F ENG'])
         # North Sea supports the army that the Channel carries to Belgium.
