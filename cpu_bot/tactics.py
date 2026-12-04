@@ -2,10 +2,14 @@
 
 Random single-order changes rarely produce a supported attack, because two units
 have to change together. These plans are built on purpose: attack a province
-with as much support as its defense calls for, or cover a threatened supply
-center. Units not involved keep their base order unless it would now clash.
+with as much support as its defense calls for, cover a threatened supply center,
+or carry an army by sea to a center it cannot reach on foot. Units not involved
+keep their base order unless it would now clash.
 The plans are only ideas; the search's rollouts decide whether any is better.
 """
+
+# Each convoy plan offered takes a candidate away from attacks and defenses.
+CONVOY_PLANS = 2
 
 
 def province(location):
@@ -150,12 +154,66 @@ def defense_plans(game, power, base, possible, threats):
     return plans
 
 
+def convoy_plans(game, power, base, possible, threats):
+    """(score, plan) that convoy an army with one own fleet to a supply center.
+
+    Only centers the army cannot move to directly are considered. Longer chains of
+    fleets, and fleets belonging to other powers, are left alone.
+    """
+    units = [unit for unit in game.get_units(power) if not unit.startswith('*')]
+    own = {province(unit.split()[1]) for unit in units}
+    occupants = {province(unit.split()[1]): other for other in game.powers if other != power
+                 for unit in game.get_units(other) if not unit.startswith('*')}
+    supply = {province(center) for center in game.map.scs}
+    mine = {province(center) for center in game.get_centers(power)}
+    fall = game.get_current_phase().startswith('F')
+    best = {}
+    for army in units:
+        for move in possible.get(army.split()[1], []):
+            words = move.split()
+            if not move.startswith(army + ' - ') or words[-1] != 'VIA':
+                continue
+            target = province(words[3])
+            if target not in supply - mine - own or direct_move(army, target, possible):
+                continue
+            rivals = threats.get(target, {})
+            occupant = occupants.get(target)
+            if occupant:
+                wanted = 1 + sum(owner == occupant for owner in rivals.values())
+            else:
+                wanted = 1 if rivals else 0
+            for fleet in units:
+                carry = f'{fleet} C {army} - {words[3]}'
+                # A fleet that can sail to both ends is enough to carry the army alone.
+                if (carry not in possible.get(fleet.split()[1], [])
+                        or not direct_move(fleet, province(army.split()[1]), possible)
+                        or not direct_move(fleet, target, possible)):
+                    continue
+                helpers = [(len(threats.get(province(helper.split()[1]), {})), helper, order)
+                           for helper in units if helper not in (army, fleet)
+                           for order in [support(helper, army, target, possible)] if order]
+                chosen = sorted(helpers)[:wanted]
+                if occupant and not chosen:
+                    continue
+                score = 2 if fall else 1
+                score *= 3
+                score += 1.5 if len(chosen) >= wanted else -1.0
+                # Enemies able to reach the fleet can break up the convoy.
+                score -= 0.5 * len(threats.get(province(fleet.split()[1]), {}))
+                score -= 0.1 * sum(row[0] for row in chosen) + 0.2 * len(chosen)
+                if target not in best or score > best[target][0]:
+                    changes = {army: move, fleet: carry,
+                               **{helper: order for _, helper, order in chosen}}
+                    best[target] = (score, apply(base, changes, target))
+    return sorted(best.values(), key=lambda row: -row[0])[:CONVOY_PLANS]
+
+
 def tactical_plans(game, power, base, limit):
-    """Up to ``limit`` distinct plans, alternating the best attacks and defenses."""
+    """Up to ``limit`` distinct plans, taking the best attacks, defenses and convoys in turn."""
     possible = game.get_all_possible_orders()
     threats = reach(game, power, possible)
     ranked = [sorted(maker(game, power, base, possible, threats), key=lambda row: -row[0])
-              for maker in (attack_plans, defense_plans)]
+              for maker in (attack_plans, defense_plans, convoy_plans)]
     plans, seen = [], {tuple(base)}
     while len(plans) < limit and any(ranked):
         for queue in ranked:
