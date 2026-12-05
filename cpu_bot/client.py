@@ -169,13 +169,24 @@ def run(config, submit=False, log=print, client_class=Client, order_selector=Non
                             and config.get('fallback_to_dumbbot', True) is True):
                         # A seat repeating an order the server refuses would otherwise stall the game.
                         replacement = choose_orders(board.game, power)
-                        if replacement != orders:
+                        if sorted(replacement) != sorted(orders):
                             log(f'{label} game {game_id}: server did not save {orders}; trying DumbBot orders'
                                 + order_diff(payload['orders'], received))
                             orders = replacement
                             payload['orders'] = [board.translate(o, country) for o in orders]
                             received = client.request(client.url + '?route=game/orders', True, payload)
                             accepted = isinstance(received, list) and orders_match(payload['orders'], received)
+                            if not accepted:
+                                # The server keeps whichever rows it accepts, so two refused
+                                # plans can leave a mix of both. Overwrite it with holds.
+                                refused = order_diff(payload['orders'], received)
+                                holds = [unit + ' H' for unit in board.game.get_units(power)]
+                                payload['orders'] = [board.translate(o, country) for o in holds]
+                                received = client.request(client.url + '?route=game/orders', True, payload)
+                                held = isinstance(received, list) and orders_match(payload['orders'], received)
+                                raise ValueError('Server did not save the DumbBot orders; '
+                                                  + ('saved all holds, ' if held else 'could not save all holds, ')
+                                                  + 'left unready' + refused)
                     if not accepted:
                         raise ValueError('Server did not save the requested orders; left unready'
                                           + order_diff(payload['orders'], received))
