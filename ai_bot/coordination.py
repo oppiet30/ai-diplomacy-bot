@@ -31,9 +31,11 @@ def coordination_issues(orders):
                 issues.append(f'{unit}: convoys a unit that is not ours')
             if action == 'S' and not target and len(words) == 7:
                 # A foreign unit is entering a province we hold, or fighting our
-                # own unit head to head. Moving into a province we vacate is fine.
+                # own unit head to head. Moving into a province we vacate is fine,
+                # including by convoy to where the foreign unit started.
                 occupant = by_province.get(words[6][:3])
-                if occupant and (occupant[2] != '-' or occupant[3][:3] == words[4][:3]):
+                if occupant and (occupant[2] != '-'
+                                 or (occupant[3][:3] == words[4][:3] and 'VIA' not in occupant)):
                     issues.append(f'{unit}: supports a foreign attack on an own unit')
             if target and target[0] == words[3]:
                 if len(words) == 5:

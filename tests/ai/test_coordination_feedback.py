@@ -59,6 +59,8 @@ class CoordinationTests(unittest.TestCase):
     def test_other_foreign_supports_are_kept(self):
         for orders in (['A MAR S A TYR - PIE'],                  # no own unit there
                        ['A PIE - TUS', 'A MAR S A TYR - PIE'],    # province is being vacated
+                       # Vacated by convoy to where the foreign army starts: not head to head.
+                       ['A LON - BEL VIA', 'F NTH C A LON - BEL', 'A YOR S A BEL - LON'],
                        ['A MAR S A TYR']):                       # support to hold
             with self.subTest(orders=orders):
                 self.assertFalse(coordination_issues(orders))
