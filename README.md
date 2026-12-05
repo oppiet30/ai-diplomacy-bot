@@ -20,7 +20,8 @@ existing webDiplomacy API. No hosted AI API or OpenAI billing is required.
   if those are not saved either, the bot overwrites them with all holds, so the server
   does not keep a mix of the two plans, and leaves the seat unready.
 - Model plans also reject conflicting own moves, blocked friendly destinations, direct
-  swaps, and supports/convoys that contradict the selected own-unit order. These are
+  swaps, supports/convoys that contradict the selected own-unit order, and supports for
+  a foreign attack on an own unit (repaired to a hold). These are
   strategy checks; the engine's legal orders and adjudication rules are unchanged.
   Rejected plans use the existing validated DumbBot fallback (or fail closed when
   fallback is disabled). DumbBot's own strategy is unchanged.
