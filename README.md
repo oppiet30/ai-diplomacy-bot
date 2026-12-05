@@ -17,7 +17,8 @@ existing webDiplomacy API. No hosted AI API or OpenAI billing is required.
 - Convoys, convoyed moves and supports of convoyed armies are sent with the chain of
   fleets that webDiplomacy requires. If the server does not save a seat's movement
   orders, DumbBot's orders are tried once (unless `fallback_to_dumbbot` is `false`);
-  if those are not saved either, the seat is left unready.
+  if those are not saved either, the bot overwrites them with all holds, so the server
+  does not keep a mix of the two plans, and leaves the seat unready.
 - Model plans also reject conflicting own moves, blocked friendly destinations, direct
   swaps, and supports/convoys that contradict the selected own-unit order. These are
   strategy checks; the engine's legal orders and adjudication rules are unchanged.

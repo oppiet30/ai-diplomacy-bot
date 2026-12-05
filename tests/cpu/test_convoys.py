@@ -1,6 +1,7 @@
 """webDiplomacy needs a fleet chain with convoy orders, and refused orders must not stall a seat."""
 import copy
 import unittest
+from unittest.mock import patch
 from diplomacy import Game
 from cpu_bot.board import Board
 from cpu_bot.client import run
@@ -64,7 +65,7 @@ class ConvoyPathTests(unittest.TestCase):
 
 
 class RefusedOrderTests(unittest.TestCase):
-    def submit(self, accept, **settings):
+    def submit(self, accept, selector=None, **settings):
         context, public = snapshot()
         posts, logs, ready, confirmed = [], [], [], []
 
@@ -88,7 +89,7 @@ class RefusedOrderTests(unittest.TestCase):
             def submitted(self, game, power, orders): confirmed.append(orders)
 
         config = dict(api_url=Fake.url, api_keys=dict(bot1='a' * 64), game_ids=[5], **settings)
-        code = run(config, submit=True, log=logs.append, client_class=Fake, order_selector=AllHold())
+        code = run(config, submit=True, log=logs.append, client_class=Fake, order_selector=selector or AllHold())
         return code, posts, logs, confirmed
 
     def test_dumbbot_orders_replace_refused_ones(self):
@@ -99,11 +100,36 @@ class RefusedOrderTests(unittest.TestCase):
         self.assertTrue(any('trying DumbBot orders' in line for line in logs), logs)
         self.assertFalse(all(order.endswith(' H') for order in confirmed[0]))
 
-    def test_left_unready_when_dumbbot_is_refused_too(self):
+    def test_holds_saved_unready_when_dumbbot_is_refused_too(self):
+        def moves(game, power):
+            first, *rest = game.get_units(power)
+            target = game.get_all_possible_orders()[first.split()[1]]
+            return [next(o for o in target if ' - ' in o)] + [u + ' H' for u in rest]
+        # The server takes nothing but a plan made entirely of holds.
+        code, posts, logs, confirmed = self.submit(
+            lambda rows: all(row['type'] == 'Hold' for row in rows), selector=moves)
+        self.assertEqual(code, 1)
+        self.assertEqual([p['ready'] for p in posts], ['No', 'No', 'No'])
+        self.assertTrue(all(row['type'] == 'Hold' for row in posts[-1]['orders']))
+        self.assertEqual(len(posts[-1]['orders']), len(posts[0]['orders']))
+        self.assertTrue(any('saved all holds, left unready' in line for line in logs), logs)
+        self.assertFalse(confirmed)
+
+    def test_reports_when_holds_are_refused_as_well(self):
         code, posts, logs, confirmed = self.submit(lambda rows: False)
         self.assertEqual(code, 1)
-        self.assertEqual([p['ready'] for p in posts], ['No', 'No'])
+        self.assertEqual([p['ready'] for p in posts], ['No', 'No', 'No'])
+        self.assertTrue(any('could not save all holds' in line for line in logs), logs)
         self.assertFalse(confirmed)
+
+    def test_same_orders_in_another_sequence_are_not_resent(self):
+        def holds(game, power):
+            return [u + ' H' for u in game.get_units(power)]
+        with patch('cpu_bot.client.choose_orders', lambda game, power: holds(game, power)[::-1]):
+            code, posts, logs, _ = self.submit(lambda rows: False, selector=holds)
+        self.assertEqual(code, 1)
+        self.assertEqual([p['ready'] for p in posts], ['No'])
+        self.assertFalse(any('trying DumbBot orders' in line for line in logs), logs)
 
     def test_disabled_fallback_sends_nothing_else(self):
         code, posts, _, _ = self.submit(lambda rows: False, fallback_to_dumbbot=False)
