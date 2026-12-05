@@ -42,6 +42,35 @@ class CoordinationTests(unittest.TestCase):
         fixed = repair_coordination(['A GAS S A PIC - BRE', 'A PIC - BEL'], choices)
         self.assertEqual(fixed[0], 'A GAS H')
 
+    def test_support_for_foreign_attack_on_own_unit(self):
+        # Replies from local model trials: the target stays, so the support attacks it.
+        for orders in (['A PIE S A TYR', 'A MAR S A TYR - PIE'],
+                       ['A VEN S A TYR - TRI', 'F APU S F TRI - VEN'],
+                       # Head to head: the support only strengthens the foreign unit.
+                       ['A VEN - TYR', 'A ROM S A TYR - VEN']):
+            with self.subTest(orders=orders):
+                self.assertTrue(any('foreign attack' in issue for issue in coordination_issues(orders)))
+                choices = {unit: [order, f'{unit} H'] for order in orders
+                           for unit in [' '.join(order.split()[:2])]}
+                fixed = repair_coordination(orders, choices)
+                self.assertEqual(fixed, [orders[0], ' '.join(orders[1].split()[:2]) + ' H'])
+                self.assertFalse(coordination_issues(fixed))
+
+    def test_other_foreign_supports_are_kept(self):
+        for orders in (['A MAR S A TYR - PIE'],                  # no own unit there
+                       ['A PIE - TUS', 'A MAR S A TYR - PIE'],    # province is being vacated
+                       # Vacated by convoy to where the foreign army starts: not head to head.
+                       ['A LON - BEL VIA', 'F NTH C A LON - BEL', 'A YOR S A BEL - LON'],
+                       ['A MAR S A TYR']):                       # support to hold
+            with self.subTest(orders=orders):
+                self.assertFalse(coordination_issues(orders))
+
+    def test_support_into_a_province_held_after_repair(self):
+        orders = ['A PIE - MAR', 'A MAR H', 'A BUR S A TYR - PIE']
+        choices = {unit: [order, f'{unit} H'] for order in orders
+                   for unit in [' '.join(order.split()[:2])]}
+        self.assertEqual(repair_coordination(orders, choices), ['A PIE H', 'A MAR H', 'A BUR H'])
+
     def test_conflicts(self):
         cases = [
             ['A PAR - BUR', 'A MAR - BUR'],

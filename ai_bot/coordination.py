@@ -29,6 +29,14 @@ def coordination_issues(orders):
             target = by_province.get(words[4][:3])
             if action == 'C' and not target:
                 issues.append(f'{unit}: convoys a unit that is not ours')
+            if action == 'S' and not target and len(words) == 7:
+                # A foreign unit is entering a province we hold, or fighting our
+                # own unit head to head. Moving into a province we vacate is fine,
+                # including by convoy to where the foreign unit started.
+                occupant = by_province.get(words[6][:3])
+                if occupant and (occupant[2] != '-'
+                                 or (occupant[3][:3] == words[4][:3] and 'VIA' not in occupant)):
+                    issues.append(f'{unit}: supports a foreign attack on an own unit')
             if target and target[0] == words[3]:
                 if len(words) == 5:
                     matches = target[2] != '-'
@@ -56,11 +64,12 @@ def repair_coordination(orders, choices):
     its own target's order is rewritten to match what the target really does
     when that is legal, otherwise the unit holds. When two own units compete
     for one province, or one moves into an own unit that is not moving, the
-    unit that causes the clash holds. The result is only a
-    candidate; callers must re-validate it.
+    unit that causes the clash holds. A support for a foreign attack on an own
+    unit becomes a hold. The result is only a candidate; callers must
+    re-validate it.
     """
     orders = list(orders)
-    for _ in range(len(orders) + 1):
+    for _ in range(2 * len(orders) + 1):
         issues = coordination_issues(orders)
         swapped = {issue.split(':')[0] for issue in issues if 'direct swap' in issue}
         if swapped:
@@ -70,7 +79,8 @@ def repair_coordination(orders, choices):
                     orders[index] = f'{unit} H'
             continue
         blocked = {issue.split(':')[0] for issue in issues
-                   if 'competing own moves' in issue or 'not moving' in issue}
+                   if 'competing own moves' in issue or 'not moving' in issue
+                   or 'foreign attack' in issue}
         if blocked:
             for index, order in enumerate(orders):
                 unit = ' '.join(order.split()[:2])
