@@ -28,6 +28,33 @@ def value(game, power):
     return len(game.get_centers(power)) + 0.2 * len(game.get_units(power))
 
 
+def hold_orphans(plan, possible):
+    """Hold every own support or convoy whose own target no longer does what it names.
+
+    A random change to one unit's order can leave a supporter backing a move or a
+    hold that the unit no longer makes. Such a support does nothing, so the unit
+    would waste its turn; holding is the honest version of the same plan.
+    """
+    orders = {' '.join(order.split()[:2]): order for order in plan}
+    moving = {unit.split()[1][:3]: order.split() for unit, order in orders.items()}
+    for unit, order in list(orders.items()):
+        words = order.split()
+        if words[2] not in ('S', 'C') or words[4][:3] not in moving:
+            continue
+        target = moving[words[4][:3]]
+        if target[0] != words[3]:
+            continue
+        if len(words) == 5:
+            matches = target[2] != '-'
+        else:
+            matches = target[2] == '-' and target[3][:3] == words[6][:3]
+            if words[2] == 'C':
+                matches = matches and 'VIA' in target
+        if not matches and f'{unit} H' in possible.get(words[1], []):
+            orders[unit] = f'{unit} H'
+    return [orders[' '.join(order.split()[:2])] for order in plan]
+
+
 def candidate_plans(game, power, base, count, rng, tactics=False):
     """The base plan plus variants that change one unit's order to another legal one.
 
@@ -51,6 +78,7 @@ def candidate_plans(game, power, base, count, rng, tactics=False):
             continue
         plan = list(base)
         plan[index] = rng.choice(alternatives)
+        plan = hold_orphans(plan, possible)
         if tuple(plan) not in seen:
             seen.add(tuple(plan))
             plans.append(plan)
