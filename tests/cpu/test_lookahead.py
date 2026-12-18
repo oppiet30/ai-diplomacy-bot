@@ -3,7 +3,7 @@ import unittest
 
 from diplomacy import Game
 
-from cpu_bot.lookahead import candidate_plans, clone, search_orders
+from cpu_bot.lookahead import candidate_plans, clone, hold_orphans, search_orders
 from cpu_bot.strategy import choose_orders
 
 
@@ -37,6 +37,16 @@ class LookaheadTests(unittest.TestCase):
         for plan in plans:
             self.assertTrue(set(plan) <= legal)
             self.assertEqual(sorted(order[:5] for order in plan), sorted(order[:5] for order in base))
+
+    def test_orphan_support_becomes_hold(self):
+        game = Game()
+        possible = game.get_all_possible_orders()
+        plan = ['F LON S F EDI', 'F EDI - NTH', 'A LVP - YOR']
+        self.assertEqual(hold_orphans(plan, possible), ['F LON H', 'F EDI - NTH', 'A LVP - YOR'])
+        plan = ['F LON S F EDI - NTH', 'F EDI - NTH', 'A LVP - YOR']
+        self.assertEqual(hold_orphans(plan, possible), plan)
+        plan = ['F LON S F EDI - NTH', 'F EDI - NWG', 'A LVP - YOR']
+        self.assertEqual(hold_orphans(plan, possible), ['F LON H', 'F EDI - NWG', 'A LVP - YOR'])
 
     def test_search_returns_legal_orders_and_leaves_state_alone(self):
         game = game_after_springs()
